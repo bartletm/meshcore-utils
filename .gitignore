@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+*.sqlite*
+*.pem
+*.key
+*.env
+*.token
+
+/.local/
+/db-details.txt
+/grafana-cred.txt

@@ -1,0 +1,3663 @@
+{
+  "uid": "meshcore-observability",
+  "title": "MeshCore \u2014 Network Observability",
+  "editable": true,
+  "schemaVersion": 41,
+  "version": 1,
+  "timezone": "Europe/London",
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "tags": [
+    "meshcore",
+    "radio"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "repeater",
+        "label": "Repeater",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "query": "SELECT display_name AS __text,id AS __value FROM mesh.device WHERE profile<>'usb-companion' ORDER BY display_name",
+        "definition": "SELECT display_name AS __text,id AS __value FROM mesh.device WHERE profile<>'usb-companion' ORDER BY display_name",
+        "refresh": 1,
+        "sort": 1,
+        "options": []
+      },
+      {
+        "name": "tx_limit",
+        "label": "TX reference %",
+        "type": "custom",
+        "options": [
+          {
+            "text": "10",
+            "value": "10",
+            "selected": true
+          },
+          {
+            "text": "5",
+            "value": "5",
+            "selected": false
+          },
+          {
+            "text": "1",
+            "value": "1",
+            "selected": false
+          },
+          {
+            "text": "20",
+            "value": "20",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "10",
+          "value": "10",
+          "selected": true
+        },
+        "query": "10,5,1,20"
+      },
+      {
+        "name": "direction",
+        "label": "Direction",
+        "type": "custom",
+        "options": [
+          {
+            "text": "All",
+            "value": "All",
+            "selected": true
+          },
+          {
+            "text": "RX",
+            "value": "RX",
+            "selected": false
+          },
+          {
+            "text": "TX",
+            "value": "TX",
+            "selected": false
+          },
+          {
+            "text": "TX_FAIL",
+            "value": "TX_FAIL",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All",
+          "value": "All",
+          "selected": true
+        },
+        "query": "All,RX,TX,TX_FAIL"
+      },
+      {
+        "name": "kind",
+        "label": "Packet type",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "query": "SELECT 'All' AS __text,'All' AS __value UNION SELECT DISTINCT packet_type,type_id::text FROM mesh.packet WHERE device_id=${repeater:sqlstring}",
+        "definition": "SELECT 'All' AS __text,'All' AS __value UNION SELECT DISTINCT packet_type,type_id::text FROM mesh.packet WHERE device_id=${repeater:sqlstring}",
+        "refresh": 1,
+        "sort": 1,
+        "options": [],
+        "current": {
+          "text": "All",
+          "value": "All"
+        }
+      },
+      {
+        "name": "route",
+        "label": "Routing",
+        "type": "custom",
+        "options": [
+          {
+            "text": "All",
+            "value": "All",
+            "selected": true
+          },
+          {
+            "text": "Flood",
+            "value": "Flood",
+            "selected": false
+          },
+          {
+            "text": "Direct",
+            "value": "Direct",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All",
+          "value": "All",
+          "selected": true
+        },
+        "query": "All,Flood,Direct"
+      },
+      {
+        "name": "source",
+        "label": "Source hash",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      },
+      {
+        "name": "destination",
+        "label": "Destination hash",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "At a glance",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Repeater",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE repeater_status WHEN 'Online' THEN 1 WHEN 'Unavailable' THEN -1 ELSE 0 END FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Unavailable",
+                  "color": "red",
+                  "index": 0
+                },
+                "0": {
+                  "text": "Unknown",
+                  "color": "gray",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Online",
+                  "color": "green",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Collector",
+      "description": "",
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE collector_status WHEN 'Online' THEN 1 WHEN 'Offline' THEN -1 ELSE 0 END FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Offline",
+                  "color": "red",
+                  "index": 0
+                },
+                "0": {
+                  "text": "Unknown",
+                  "color": "gray",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Online",
+                  "color": "green",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Last core poll",
+      "description": "",
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT extract(epoch FROM last_core)*1000 FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeAsIso"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Battery",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT battery_v::float8 FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "volt"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Uptime",
+      "description": "",
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT uptime FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Neighbours",
+      "description": "Entries in the latest successful scan.",
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT neighbor_count FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "RX observed",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN count(rx)>0 THEN sum(rx) END FROM mesh.traffic(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30))"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "TX observed",
+      "description": "",
+      "gridPos": {
+        "x": 4,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN count(tx)>0 THEN sum(tx) END FROM mesh.traffic(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30))"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "RX errors",
+      "description": "",
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT sum((delta->>'recv_errors')::bigint) FROM mesh.stat_delta WHERE device_id=${repeater:sqlstring} AND command='stats-packets' AND since>=to_timestamp(${__from}/1000.0) AND time<=to_timestamp(${__to}/1000.0)"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "TX queue",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT queue_len::int FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Since last RX",
+      "description": "",
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT extract(epoch FROM now()-max(event_time)) FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND direction='RX' AND event_time<=now()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Since last TX",
+      "description": "",
+      "gridPos": {
+        "x": 20,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT extract(epoch FROM now()-max(event_time)) FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND direction='TX' AND event_time<=now()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Best RX RSSI",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT max(RSSI) FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Median RX RSSI",
+      "description": "",
+      "gridPos": {
+        "x": 4,
+        "y": 7,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP(ORDER BY RSSI) FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Best RX SNR",
+      "description": "",
+      "gridPos": {
+        "x": 8,
+        "y": 7,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT max(SNR) FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dB"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Median RX SNR",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP(ORDER BY SNR) FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dB"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "row",
+      "title": "Radio activity",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Packets per minute",
+      "description": "Zero is displayed only where adjacent complete snapshots cover the bucket. Null indicates unavailable coverage.",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,rx*60.0/greatest((${__interval_ms}/1000)::int,30) AS \"RX\",tx*60.0/greatest((${__interval_ms}/1000)::int,30) AS \"TX\" FROM mesh.traffic(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30)) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Log retrieval coverage",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,coverage_pct FROM mesh.traffic(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30)) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "percent"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Traffic by packet type",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(event_time,$__interval),packet_type AS metric,count(*) AS value FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction IN ('RX','TX') GROUP BY 1,2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 16,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Traffic by routing mode",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(event_time,$__interval),route AS metric,count(*) AS value FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction IN ('RX','TX') GROUP BY 1,2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 16,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Measured RX and TX airtime",
+      "description": "Five-minute rolling estimate from comparable device counters.",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,rx_pct AS \"RX\",tx_pct AS \"TX\" FROM mesh.airtime(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30)) WHERE window_seconds=300 ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "percent"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Rolling one-hour TX airtime",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,tx_pct AS \"TX\",${tx_limit:sqlstring}::float8 AS \"Reference\" FROM mesh.airtime(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30)) WHERE window_seconds=3600 ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "percent"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Rolling airtime by time window",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time, rx_seconds AS \"RX 1m\" ,tx_seconds AS \"TX 1m\" FROM mesh.airtime(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30)) WHERE window_seconds=60 ORDER BY time"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time, rx_seconds AS \"RX 5m\" ,tx_seconds AS \"TX 5m\" FROM mesh.airtime(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30)) WHERE window_seconds=300 ORDER BY time"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time, rx_seconds AS \"RX 1h\" ,tx_seconds AS \"TX 1h\" FROM mesh.airtime(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30)) WHERE window_seconds=3600 ORDER BY time"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time, rx_seconds AS \"RX 24h\" ,tx_seconds AS \"TX 24h\" FROM mesh.airtime(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30)) WHERE window_seconds=86400 ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "s"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "RX and TX bytes",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 35,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,rx_bytes AS \"RX\",tx_bytes AS \"TX\" FROM mesh.traffic(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),greatest((${__interval_ms}/1000)::int,30)) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "bytes"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "type": "row",
+      "title": "Radio signal quality",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Packet RSSI",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT event_time AS time,rssi FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX' AND rssi IS NOT NULL ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "dBm"
+        }
+      }
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "Packet SNR",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 44,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT event_time AS time,snr FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX' AND snr IS NOT NULL ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "dB"
+        }
+      }
+    },
+    {
+      "id": 30,
+      "type": "timeseries",
+      "title": "Median packet signal",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(event_time,$__interval),percentile_cont(0.5) WITHIN GROUP (ORDER BY rssi) AS \"RSSI\",percentile_cont(0.5) WITHIN GROUP (ORDER BY snr) AS \"SNR\" FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX' GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "Noise floor",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 52,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,(value->>'noise_floor')::float8 AS noise_floor FROM mesh.stat WHERE device_id=${repeater:sqlstring} AND command='stats-radio' AND $__timeFilter(time) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "dBm"
+        }
+      }
+    },
+    {
+      "id": 32,
+      "type": "histogram",
+      "title": "RX RSSI distribution",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT event_time AS time,rssi FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX' AND rssi IS NOT NULL ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm"
+        }
+      }
+    },
+    {
+      "id": 33,
+      "type": "histogram",
+      "title": "RX SNR distribution",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT event_time AS time,snr FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX' AND snr IS NOT NULL ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dB"
+        }
+      }
+    },
+    {
+      "id": 34,
+      "type": "histogram",
+      "title": "Firmware packet score distribution",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT event_time AS time,score FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX' AND score IS NOT NULL ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "type": "histogram",
+      "title": "RX packet length distribution",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 68,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT event_time AS time,length FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX' AND length IS NOT NULL ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        }
+      }
+    },
+    {
+      "id": 36,
+      "type": "xychart",
+      "title": "RSSI versus SNR",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 76,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "seriesMapping": "manual",
+        "series": [
+          {
+            "frame": 0,
+            "x": "rssi",
+            "y": "snr",
+            "name": "RX"
+          }
+        ]
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT rssi AS RSSI,snr AS SNR FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX' AND rssi IS NOT NULL AND snr IS NOT NULL ORDER BY event_time DESC LIMIT 10000"
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "type": "table",
+      "title": "RX signal statistics",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 76,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT min(rssi) AS \"RSSI min\",max(rssi) AS \"RSSI max\",avg(rssi) AS \"RSSI mean\",\n        percentile_cont(0.1) WITHIN GROUP(ORDER BY rssi) AS \"RSSI p10\",\n        percentile_cont(0.5) WITHIN GROUP(ORDER BY rssi) AS \"RSSI p50\",\n        percentile_cont(0.9) WITHIN GROUP(ORDER BY rssi) AS \"RSSI p90\",\n        min(snr) AS \"SNR min\",max(snr) AS \"SNR max\",avg(snr) AS \"SNR mean\",\n        percentile_cont(0.1) WITHIN GROUP(ORDER BY snr) AS \"SNR p10\",\n        percentile_cont(0.5) WITHIN GROUP(ORDER BY snr) AS \"SNR p50\",\n        percentile_cont(0.9) WITHIN GROUP(ORDER BY snr) AS \"SNR p90\"\n        FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND direction='RX'"
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "type": "row",
+      "title": "Network activity",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 84,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 39,
+      "type": "piechart",
+      "title": "Packet types",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 85,
+        "w": 8,
+        "h": 8
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "right",
+          "displayMode": "table"
+        },
+        "reduceOptions": {
+          "values": true,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/"
+        },
+        "displayLabels": [
+          "percent"
+        ]
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT packet_type AS metric,count(*) AS value FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND true GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "type": "barchart",
+      "title": "Source prefixes",
+      "description": "Abbreviated packet identifiers can collide.",
+      "gridPos": {
+        "x": 8,
+        "y": 85,
+        "w": 8,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT src_hash AS metric,count(*) AS value FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND src_hash IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 15"
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "type": "barchart",
+      "title": "Destination prefixes",
+      "description": "Abbreviated packet identifiers can collide.",
+      "gridPos": {
+        "x": 16,
+        "y": 85,
+        "w": 8,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT dst_hash AS metric,count(*) AS value FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND dst_hash IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 15"
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "type": "table",
+      "title": "Prefix pairs",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 93,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT src_hash || ' \u2192 ' || dst_hash AS metric,count(*) AS value FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND src_hash IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 40"
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "type": "timeseries",
+      "title": "Advertisements and control / discovery",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 93,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(event_time,$__interval),packet_type || ' ' || direction AS metric,count(*) AS value FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time) AND type_id IN (4,11) GROUP BY 1,2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 44,
+      "type": "table",
+      "title": "Network activity by day and hour",
+      "description": "Observed packets by London weekday and hour.",
+      "gridPos": {
+        "x": 0,
+        "y": 101,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH packets AS (\n          SELECT event_time AT TIME ZONE 'Europe/London' AS local_time FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time)\n        )\n        SELECT to_char(date '2025-01-06'+(day-1),'Dy') AS \"Day\",count(local_time) FILTER (WHERE extract(hour FROM local_time)=0) AS \"00\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=1) AS \"01\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=2) AS \"02\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=3) AS \"03\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=4) AS \"04\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=5) AS \"05\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=6) AS \"06\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=7) AS \"07\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=8) AS \"08\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=9) AS \"09\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=10) AS \"10\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=11) AS \"11\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=12) AS \"12\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=13) AS \"13\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=14) AS \"14\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=15) AS \"15\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=16) AS \"16\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=17) AS \"17\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=18) AS \"18\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=19) AS \"19\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=20) AS \"20\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=21) AS \"21\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=22) AS \"22\", count(local_time) FILTER (WHERE extract(hour FROM local_time)=23) AS \"23\"\n        FROM generate_series(1,7) day LEFT JOIN packets ON extract(isodow FROM local_time)=day\n        GROUP BY day ORDER BY day"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^[0-9]{2}$/"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "gradient"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-BlYlRd"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 45,
+      "type": "timeseries",
+      "title": "Packet and byte volumes by hour or day",
+      "description": "Hourly packet rollups. Zoom out to compare longer periods.",
+      "gridPos": {
+        "x": 0,
+        "y": 109,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time,$__interval),sum(count) FILTER (WHERE direction='RX') AS \"RX packets\",\n        sum(count) FILTER (WHERE direction='TX') AS \"TX packets\"\n        FROM mesh.packet_hourly WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 46,
+      "type": "table",
+      "title": "Possible local retransmissions",
+      "description": "One matching RX candidate within five seconds, based on type, length, route and prefixes.",
+      "gridPos": {
+        "x": 12,
+        "y": 109,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT * FROM mesh.retransmissions(${repeater:sqlstring},to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0))"
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "type": "row",
+      "title": "Neighbour history",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 117,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 48,
+      "type": "table",
+      "title": "Recently observed neighbour table",
+      "description": "An entry can leave the bounded firmware table while the neighbour is still operating.",
+      "gridPos": {
+        "x": 0,
+        "y": 118,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT prefix AS \"Key prefix\",verified_name AS \"Verified name\",first_seen AS \"First seen\",last_heard AS \"Last heard (estimated)\",\n        round(extract(epoch FROM now()-last_heard)) AS \"Age (seconds)\",snr AS \"Last SNR\",\n        best_snr AS \"Best SNR\",in_current_table AS \"Listed at last scan\",table_observed_at AS \"Last scan\"\n        FROM mesh.neighbor_current WHERE device_id=${repeater:sqlstring} ORDER BY in_current_table DESC,last_heard DESC"
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "type": "timeseries",
+      "title": "Neighbour count",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 126,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,count FROM mesh.neighbor_scan WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 50,
+      "type": "timeseries",
+      "title": "Neighbour SNR",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 126,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,prefix AS metric,snr AS value FROM mesh.neighbor_observation WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "dB"
+        }
+      }
+    },
+    {
+      "id": 51,
+      "type": "row",
+      "title": "Power and repeater health",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 134,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 52,
+      "type": "timeseries",
+      "title": "Battery voltage",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 135,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,(value->>'battery_v')::float8 AS voltage FROM mesh.stat WHERE device_id=${repeater:sqlstring} AND command='stats-core' AND $__timeFilter(time) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "volt"
+        }
+      }
+    },
+    {
+      "id": 53,
+      "type": "timeseries",
+      "title": "Battery change per poll",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 135,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,voltage-lag(voltage) OVER(ORDER BY time) AS change FROM\n        (SELECT time,(value->>'battery_v')::float8 AS voltage FROM mesh.stat WHERE device_id=${repeater:sqlstring}\n        AND command='stats-core' AND $__timeFilter(time)) s ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "volt"
+        }
+      }
+    },
+    {
+      "id": 54,
+      "type": "timeseries",
+      "title": "Device uptime",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 143,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,(value->>'uptime_secs')::bigint AS uptime FROM mesh.stat WHERE device_id=${repeater:sqlstring} AND command='stats-core' AND $__timeFilter(time) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "s"
+        }
+      }
+    },
+    {
+      "id": 55,
+      "type": "timeseries",
+      "title": "TX queue depth",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 143,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,(value->>'queue_len')::bigint AS queued FROM mesh.stat WHERE device_id=${repeater:sqlstring} AND command='stats-core' AND $__timeFilter(time) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 56,
+      "type": "timeseries",
+      "title": "RX errors and firmware packet rates",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 151,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,(delta->>'recv_errors')::float8*60/duration_seconds AS \"Errors/min\",\n          (delta->>'recv')::float8*60/duration_seconds AS \"RX/min\",\n          (delta->>'sent')::float8*60/duration_seconds AS \"TX/min\"\n          FROM mesh.stat_delta WHERE device_id=${repeater:sqlstring} AND command='stats-packets' AND $__timeFilter(time)\n          AND duration_seconds>0 ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 57,
+      "type": "timeseries",
+      "title": "Clock skew",
+      "description": "Estimated device minus collector clock. The firmware clock command has one-minute precision.",
+      "gridPos": {
+        "x": 12,
+        "y": 151,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,(value->>'skew_seconds')::float8 AS skew FROM mesh.stat WHERE device_id=${repeater:sqlstring} AND command='clock' AND $__timeFilter(time) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "s"
+        }
+      }
+    },
+    {
+      "id": 58,
+      "type": "table",
+      "title": "Firmware and radio inventory",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 159,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT command,value,time FROM mesh.inventory WHERE device_id=${repeater:sqlstring} AND command<>'get public.key' ORDER BY command"
+        }
+      ]
+    },
+    {
+      "id": 59,
+      "type": "table",
+      "title": "Device events and active error flags",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 159,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT time,kind,detail::text AS detail\n        FROM mesh.event WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time)\n        UNION ALL SELECT last_core,'Current error flags',error_flags::text FROM mesh.status WHERE device_id=${repeater:sqlstring} AND last_core IS NOT NULL\n        ORDER BY time DESC"
+        }
+      ]
+    },
+    {
+      "id": 60,
+      "type": "row",
+      "title": "Live packet explorer",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 167,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 61,
+      "type": "table",
+      "title": "Packet observations",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 168,
+        "w": 24,
+        "h": 15
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT p.event_time AS \"Timestamp\",d.display_name AS \"Repeater\",p.direction AS \"Direction\",\n        p.packet_type AS \"Packet type\",p.route AS \"Routing\",p.src_hash AS \"Source\",p.dst_hash AS \"Destination\",\n        p.length AS \"Bytes\",p.payload_length AS \"Payload\",p.rssi AS \"RSSI\",p.snr AS \"SNR\",p.score AS \"Score\",p.raw_line AS \"Raw log\"\n        FROM mesh.packet p JOIN mesh.device d ON p.device_id=d.id WHERE device_id=${repeater:sqlstring} AND $__timeFilter(event_time)\n        AND (${direction:sqlstring}='All' OR p.direction=${direction:sqlstring})\n        AND (${kind:sqlstring}='All' OR p.type_id::text=${kind:sqlstring})\n        AND (${route:sqlstring}='All' OR p.route=${route:sqlstring})\n        AND (${source:sqlstring}='' OR p.src_hash=upper(${source:sqlstring}))\n        AND (${destination:sqlstring}='' OR p.dst_hash=upper(${destination:sqlstring}))\n        ORDER BY p.event_time DESC,p.sequence DESC LIMIT 2000"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Direction"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "RX": {
+                        "text": "RX",
+                        "color": "light-blue",
+                        "index": 0
+                      },
+                      "TX": {
+                        "text": "TX",
+                        "color": "green",
+                        "index": 1
+                      },
+                      "TX_FAIL": {
+                        "text": "TX failed",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RSSI"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": -115
+                    },
+                    {
+                      "color": "green",
+                      "value": -105
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SNR"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": -8
+                    },
+                    {
+                      "color": "green",
+                      "value": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Raw log"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 460
+              },
+              {
+                "id": "custom.inspect",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 62,
+      "type": "row",
+      "title": "Collector health",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 183,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 63,
+      "type": "stat",
+      "title": "USB serial",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 184,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN health_at<now()-interval '2 minutes' OR health IS NULL THEN 0 WHEN (health->>'serial_connected')::bool THEN 1 ELSE -1 END FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Disconnected",
+                  "color": "red",
+                  "index": 0
+                },
+                "0": {
+                  "text": "Unknown",
+                  "color": "gray",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Connected",
+                  "color": "green",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 64,
+      "type": "stat",
+      "title": "Latest full log",
+      "description": "",
+      "gridPos": {
+        "x": 4,
+        "y": 184,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT extract(epoch FROM last_full_log)*1000 FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeAsIso"
+        }
+      }
+    },
+    {
+      "id": 65,
+      "type": "stat",
+      "title": "Device log size",
+      "description": "",
+      "gridPos": {
+        "x": 8,
+        "y": 184,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT log_bytes FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        }
+      }
+    },
+    {
+      "id": 66,
+      "type": "stat",
+      "title": "Pending records",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 184,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT (health->>'pending')::int FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ]
+    },
+    {
+      "id": 67,
+      "type": "stat",
+      "title": "Oldest buffered record",
+      "description": "",
+      "gridPos": {
+        "x": 16,
+        "y": 184,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT (health->>'oldest_seconds')::float8 FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      }
+    },
+    {
+      "id": 68,
+      "type": "stat",
+      "title": "Delivery failures since start",
+      "description": "",
+      "gridPos": {
+        "x": 20,
+        "y": 184,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT (health->>'upload_failures')::float8 FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ]
+    },
+    {
+      "id": 69,
+      "type": "stat",
+      "title": "Dropped while spool full",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 187,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT (health->>'spool_dropped')::float8 FROM mesh.status WHERE device_id=${repeater:sqlstring}"
+        }
+      ]
+    },
+    {
+      "id": 70,
+      "type": "timeseries",
+      "title": "Command execution time",
+      "description": "",
+      "gridPos": {
+        "x": 4,
+        "y": 187,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,command AS metric,duration_ms AS value FROM mesh.command_sample WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "ms"
+        }
+      }
+    },
+    {
+      "id": 71,
+      "type": "timeseries",
+      "title": "Command outcomes",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 195,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time,$__interval),\n        CASE WHEN parse_error IS NOT NULL THEN 'parse failure' ELSE status END AS metric,count(*) AS value\n        FROM mesh.command_sample WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time) GROUP BY 1,2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 72,
+      "type": "timeseries",
+      "title": "Pi CPU, memory and disk",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 195,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT h.time,(h.value->>'cpu_pct')::double precision AS cpu_pct,(h.value->>'memory_pct')::double precision AS memory_pct,(h.value->>'disk_pct')::double precision AS disk_pct FROM mesh.collector_health h JOIN mesh.status s USING(collector_id)\n               WHERE s.device_id=${repeater:sqlstring} AND $__timeFilter(h.time) ORDER BY h.time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "percent"
+        }
+      }
+    },
+    {
+      "id": 73,
+      "type": "timeseries",
+      "title": "Pi CPU temperature",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 203,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT h.time,(h.value->>'cpu_temp_c')::double precision AS cpu_temp_c FROM mesh.collector_health h JOIN mesh.status s USING(collector_id)\n               WHERE s.device_id=${repeater:sqlstring} AND $__timeFilter(h.time) ORDER BY h.time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "celsius"
+        }
+      }
+    },
+    {
+      "id": 74,
+      "type": "timeseries",
+      "title": "Pending spool and delivery failures",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 203,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT h.time,(h.value->>'pending')::double precision AS pending,(h.value->>'spool_dropped')::double precision AS spool_dropped,(h.value->>'upload_failures')::double precision AS upload_failures FROM mesh.collector_health h JOIN mesh.status s USING(collector_id)\n               WHERE s.device_id=${repeater:sqlstring} AND $__timeFilter(h.time) ORDER BY h.time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 75,
+      "type": "table",
+      "title": "Log continuity and parsing",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 211,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT time,transition,bytes,line_count,new_count,parse_errors,covered_from\n        FROM mesh.log_snapshot WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time) ORDER BY time DESC LIMIT 250"
+        }
+      ]
+    },
+    {
+      "id": 76,
+      "type": "row",
+      "title": "Radio inventory and public visibility",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 219,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 77,
+      "type": "table",
+      "title": "Our radios",
+      "description": "Companion TX requests are recorded separately from confirmed on-air transmissions.",
+      "gridPos": {
+        "x": 0,
+        "y": 220,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT host,model,name,public_key,firmware,role,serial_connected,\n        last_contact,last_rx,last_tx,last_tx_request,buffer_gaps FROM mesh.radio_dashboard ORDER BY role,name"
+        }
+      ]
+    },
+    {
+      "id": 78,
+      "type": "table",
+      "title": "Repeater transmission, local reception and public evidence",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 228,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT\n        (SELECT max(event_time) FROM mesh.packet WHERE device_id=${repeater:sqlstring} AND direction='TX' AND type_id=4)\n            AS \"Last repeater advert TX\",\n        a.received_at AS \"Last local reception\",a.route,a.relayed,a.hops,a.path,\n        (SELECT max(e.received_at) FROM mesh.external_observation e WHERE e.public_key=d.public_key)\n            AS \"Last third-party observation\",\n        (SELECT count(DISTINCT e.observer_key) FROM mesh.external_observation e WHERE e.public_key=d.public_key\n          HAVING count(*)>0) AS \"Verified third-party observers\",\n        CASE WHEN m.present THEN 'Listed' WHEN m.present=false THEN 'Absent at check' ELSE 'Unknown' END AS \"Map status\",\n        m.checked_at AS \"Map checked\",\n        CASE WHEN m.present THEN 'https://map.meshcore.io/?public_key='||m.public_key END AS \"Map entry\"\n        FROM mesh.radio_dashboard d\n        LEFT JOIN LATERAL (SELECT * FROM mesh.local_reception_dashboard x WHERE x.public_key=d.public_key\n                           ORDER BY received_at DESC LIMIT 1) a ON true\n        LEFT JOIN mesh.map_registration m ON m.public_key=d.public_key\n        WHERE d.device_id=${repeater:sqlstring}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Map entry"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open node on official map",
+                    "url": "${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 79,
+      "type": "timeseries",
+      "title": "Companion reception RSSI (reported)",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 236,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "\n            SELECT a.received_at AS time,a.receiver_key AS metric,a.rssi AS value\n            FROM mesh.local_reception_dashboard a JOIN mesh.radio_dashboard d USING(public_key)\n            WHERE d.device_id=${repeater:sqlstring} AND $__timeFilter(a.received_at) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "dBm"
+        }
+      }
+    },
+    {
+      "id": 80,
+      "type": "timeseries",
+      "title": "Companion reception SNR (reported)",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 236,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "\n            SELECT a.received_at AS time,a.receiver_key AS metric,a.snr AS value\n            FROM mesh.local_reception_dashboard a JOIN mesh.radio_dashboard d USING(public_key)\n            WHERE d.device_id=${repeater:sqlstring} AND $__timeFilter(a.received_at) ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "dB"
+        }
+      }
+    },
+    {
+      "id": 81,
+      "type": "table",
+      "title": "External integrations",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 244,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT service,enabled,eligible_infrastructure,\n        nodes_submitted_30d,pending,last_success,failures,last_error,last_public_check,read_error\n        FROM mesh.integration_dashboard ORDER BY service"
+        }
+      ]
+    },
+    {
+      "id": 82,
+      "type": "table",
+      "title": "Discovered infrastructure",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 252,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT name,role,public_key,source,seen_at\n        FROM mesh.infrastructure_registry ORDER BY seen_at DESC LIMIT 250"
+        }
+      ]
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "name": "Reboots and changes",
+        "enable": true,
+        "iconColor": "#E0B54B",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "target": {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time, kind AS tags, coalesce(detail->>'notes',kind) AS text FROM mesh.event WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time) AND kind IN ('device_reboot','antenna_change','mount_change','firmware_upgrade','device_clock_change') ORDER BY time"
+        }
+      }
+    ]
+  }
+}

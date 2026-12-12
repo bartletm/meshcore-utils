@@ -1,0 +1,296 @@
+{
+  "uid": "meshcore-placement",
+  "title": "MeshCore \u2014 Coverage and Placement Analysis",
+  "editable": true,
+  "schemaVersion": 41,
+  "version": 1,
+  "timezone": "Europe/London",
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "tags": [
+    "meshcore",
+    "radio"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "repeater",
+        "label": "Repeater",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "query": "SELECT display_name AS __text,id AS __value FROM mesh.device WHERE profile<>'usb-companion' ORDER BY display_name",
+        "definition": "SELECT display_name AS __text,id AS __value FROM mesh.device WHERE profile<>'usb-companion' ORDER BY display_name",
+        "refresh": 1,
+        "sort": 1,
+        "options": []
+      },
+      {
+        "name": "baseline",
+        "label": "Baseline",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "query": "SELECT 'None' AS __text,'none' AS __value UNION SELECT label || ' \u00b7 ' || to_char(started_at AT TIME ZONE 'Europe/London','DD Mon HH24:MI'),id::text FROM mesh.placement WHERE device_id=${repeater:sqlstring}",
+        "definition": "SELECT 'None' AS __text,'none' AS __value UNION SELECT label || ' \u00b7 ' || to_char(started_at AT TIME ZONE 'Europe/London','DD Mon HH24:MI'),id::text FROM mesh.placement WHERE device_id=${repeater:sqlstring}",
+        "refresh": 1,
+        "sort": 1,
+        "options": [],
+        "current": {
+          "text": "None",
+          "value": "none"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Reading this dashboard",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Rates use the duration of contiguous, parseable log coverage inside each test. Traffic volume varies with mesh activity. Compare signal distributions, observation counts, antennas and coverage together."
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Test sessions",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 9
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT label,antenna,height_m,started_at,ended_at,\n        round(test_seconds/3600,2) AS \"Duration h\",round(availability_pct,1) AS \"Available %\",\n        round(rx_per_covered_hour,2) AS \"RX / covered h\",round(tx_per_covered_hour,2) AS \"TX / covered h\",\n        rx,tx,receive_errors,neighbors,adverts,notes FROM mesh.placement_metrics WHERE device_id=${repeater:sqlstring} AND started_at<=to_timestamp(${__to}/1000.0) AND ends_at>=to_timestamp(${__from}/1000.0) ORDER BY started_at DESC"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Compared with baseline",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT p.label,p.started_at,p.rssi_p10,p.rssi_median,p.rssi_p90,p.rssi_best,\n        p.snr_median,p.snr_best,p.rssi_median-b.rssi_median AS \"Median RSSI \u0394 dB\",\n        p.snr_median-b.snr_median AS \"Median SNR \u0394 dB\"\n        FROM mesh.placement_metrics p LEFT JOIN mesh.placement_metrics b\n          ON b.id::text=${baseline:sqlstring} AND b.device_id=p.device_id\n        WHERE p.device_id=${repeater:sqlstring} AND p.started_at<=to_timestamp(${__to}/1000.0) AND p.ends_at>=to_timestamp(${__from}/1000.0) ORDER BY p.started_at DESC"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "histogram",
+      "title": "RSSI distribution by session",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT packet.event_time AS time,p.label || ' \u00b7 ' || to_char(p.started_at AT TIME ZONE 'Europe/London','DD Mon HH24:MI') AS metric,\n             packet.rssi AS value FROM mesh.placement p JOIN mesh.packet packet ON p.device_id=packet.device_id\n             AND packet.event_time>=p.started_at AND packet.event_time<coalesce(p.ended_at,now())\n             WHERE p.device_id=${repeater:sqlstring} AND $__timeFilter(packet.event_time) AND packet.direction='RX' AND packet.rssi IS NOT NULL\n             AND EXISTS(SELECT 1 FROM mesh.log_snapshot l WHERE l.device_id=p.device_id\n                     AND packet.event_time>=l.covered_from AND packet.event_time<l.time\n                     AND l.time<packet.event_time+interval '3 hours')\n             ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "histogram",
+      "title": "SNR distribution by session",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT packet.event_time AS time,p.label || ' \u00b7 ' || to_char(p.started_at AT TIME ZONE 'Europe/London','DD Mon HH24:MI') AS metric,\n             packet.snr AS value FROM mesh.placement p JOIN mesh.packet packet ON p.device_id=packet.device_id\n             AND packet.event_time>=p.started_at AND packet.event_time<coalesce(p.ended_at,now())\n             WHERE p.device_id=${repeater:sqlstring} AND $__timeFilter(packet.event_time) AND packet.direction='RX' AND packet.snr IS NOT NULL\n             AND EXISTS(SELECT 1 FROM mesh.log_snapshot l WHERE l.device_id=p.device_id\n                     AND packet.event_time>=l.covered_from AND packet.event_time<l.time\n                     AND l.time<packet.event_time+interval '3 hours')\n             ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dB"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "barchart",
+      "title": "Traffic per covered hour",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT label || ' \u00b7 ' || to_char(started_at,'DD Mon HH24:MI') AS test,\n        rx_per_covered_hour AS \"RX\",tx_per_covered_hour AS \"TX\" FROM mesh.placement_metrics WHERE device_id=${repeater:sqlstring} AND started_at<=to_timestamp(${__to}/1000.0) AND ends_at>=to_timestamp(${__from}/1000.0) ORDER BY started_at"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "barchart",
+      "title": "Telemetry availability",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT label || ' \u00b7 ' || to_char(started_at,'DD Mon HH24:MI') AS test,availability_pct\n        FROM mesh.placement_metrics WHERE device_id=${repeater:sqlstring} AND started_at<=to_timestamp(${__to}/1000.0) AND ends_at>=to_timestamp(${__from}/1000.0) ORDER BY started_at"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        }
+      }
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "name": "Reboots and changes",
+        "enable": true,
+        "iconColor": "#E0B54B",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "target": {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time, kind AS tags, coalesce(detail->>'notes',kind) AS text FROM mesh.event WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time) AND kind IN ('device_reboot','antenna_change','mount_change','firmware_upgrade','device_clock_change') ORDER BY time"
+        }
+      }
+    ]
+  }
+}

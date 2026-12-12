@@ -1,0 +1,13 @@
+{
+  "bind": "127.0.0.1",
+  "port": 8445,
+  "tls_cert": "/etc/mesh-telemetry/server.pem",
+  "tls_key": "/etc/mesh-telemetry/server.key",
+  "database_file": "/etc/mesh-telemetry/database",
+  "retention": {
+    "raw_days": 30,
+    "packet_days": 180,
+    "statistics_days": 730,
+    "receipt_days": 400
+  }
+}

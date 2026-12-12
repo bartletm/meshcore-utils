@@ -1,0 +1,35 @@
+[Unit]
+Description=MeshCore central ingestion and processing
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mesh-central
+Group=mesh-central
+WorkingDirectory=/opt/mesh-telemetry/central
+ExecStart=/opt/mesh-telemetry/central/.venv/bin/python -B -m meshtelemetry.server --config /etc/mesh-telemetry/central.json
+LoadCredential=database:/etc/mesh-telemetry/database
+LoadCredential=tls_key:/etc/mesh-telemetry/server.key
+Restart=always
+RestartSec=5
+TimeoutStopSec=45
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=768M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,39 @@
+[Unit]
+Description=MeshCore USB telemetry collector
+After=local-fs.target
+
+[Service]
+Type=simple
+User=mesh-collector
+Group=mesh-collector
+SupplementaryGroups=dialout
+WorkingDirectory=/opt/mesh-telemetry/edge
+ExecStart=/usr/bin/python3 -B -m meshtelemetry.edge --config /etc/mesh-telemetry/collector.json
+LoadCredential=token:/etc/mesh-telemetry/collector.token
+StateDirectory=mesh-telemetry-edge
+StateDirectoryMode=0700
+Restart=always
+RestartSec=5
+TimeoutStopSec=85
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+PrivateTmp=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+DevicePolicy=closed
+DeviceAllow=char-ttyACM rw
+DeviceAllow=char-ttyUSB rw
+MemoryMax=96M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target

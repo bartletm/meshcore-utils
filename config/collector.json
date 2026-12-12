@@ -1,0 +1,12 @@
+{
+  "collector_id": "collector-01",
+  "serial": "auto",
+  "central_url": "https://telemetry.example.net:8445",
+  "ca_file": "/etc/mesh-telemetry/ca.pem",
+  "spool": "/var/lib/mesh-telemetry-edge/spool.sqlite3",
+  "spool_mib": 128,
+  "baud": 115200,
+  "log_timeout": 60,
+  "log_rotate_bytes": 12288,
+  "enable_packet_log": true
+}

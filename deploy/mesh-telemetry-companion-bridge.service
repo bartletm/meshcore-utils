@@ -1,0 +1,17 @@
+[Unit]
+Description=MeshCore companion telemetry bridge
+Wants=meshcore-companion.service
+After=meshcore-companion.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/dev/heltec
+ExecStart=%h/dev/heltec/.venv/bin/python -m meshtelemetry.companion_bridge --config %h/dev/heltec/state/central-bridge.json
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

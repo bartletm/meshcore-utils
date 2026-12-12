@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+program="$HOME/.local/share/mesh-telemetry/central"
+config="$HOME/.config/mesh-telemetry"
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+for credential in central.json database server.pem server.key; do
+    test -s "$config/$credential" || { echo "Missing $config/$credential" >&2; exit 1; }
+done
+umask 077
+install -d -m 0700 "$program" "$program/meshtelemetry" "$program/sql" "$units"
+python3 -m venv "$program/.venv"
+"$program/.venv/bin/python" -m pip install --disable-pip-version-check -r "$source_dir/requirements-central.txt"
+for module in __init__ protocol database firmware processing server admin air companion_data integrations repeater_settings repeater_control; do
+    install -m 0600 "$source_dir/meshtelemetry/$module.py" "$program/meshtelemetry/"
+done
+install -m 0600 "$source_dir"/sql/*.sql "$program/sql/"
+install -m 0600 "$source_dir/deploy/mesh-telemetry-central-user.service" "$units/"
+systemctl --user daemon-reload
+systemctl --user enable mesh-telemetry-central-user.service
+systemctl --user restart mesh-telemetry-central-user.service

@@ -1,0 +1,397 @@
+{
+  "uid": "meshcore-consumer",
+  "title": "MeshCore - Consumer",
+  "editable": true,
+  "schemaVersion": 41,
+  "version": 1,
+  "timezone": "Europe/London",
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d/d",
+    "to": "now"
+  },
+  "tags": [
+    "meshcore",
+    "radio"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "repeater",
+        "label": "Repeater",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "query": "SELECT name AS __text,device_id AS __value FROM mesh.radio_dashboard WHERE role='repeater' ORDER BY name",
+        "definition": "SELECT name AS __text,device_id AS __value FROM mesh.radio_dashboard WHERE role='repeater' ORDER BY name",
+        "refresh": 1,
+        "sort": 1,
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Text messages via the repeater",
+      "description": "Individual and group text packets relayed in each 24-hour UTC bucket. A message may produce several packets. Repeater replies are excluded. The current bucket and buckets with log gaps can be partial.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "\n        WITH bounds AS (\n            SELECT to_timestamp(${__from}/1000.0) AS start_at,to_timestamp(${__to}/1000.0) AS end_at,\n                   '1970-01-01 00:00:00+00'::timestamptz AS origin\n        ), text_tx AS (\n            SELECT date_bin(interval '24 hours',p.event_time,b.origin) AS day,count(*) AS total\n            FROM mesh.packet p JOIN mesh.radio_dashboard d USING (device_id) CROSS JOIN bounds b\n            WHERE p.device_id=${repeater:sqlstring} AND p.event_time>=b.start_at AND p.event_time<b.end_at AND p.direction='TX'\n              AND (p.type_id=5 OR (p.type_id=2 AND upper(p.src_hash)<>upper(left(d.public_key,2))))\n            GROUP BY 1\n        )\n        SELECT greatest(t.time,b.start_at) AS time,\n               CASE WHEN m.total IS NOT NULL OR (t.coverage_pct>=100 AND t.time>=b.start_at)\n                    THEN coalesce(m.total,0) END AS \"Text packets\"\n        FROM bounds b\n        CROSS JOIN LATERAL mesh.traffic(${repeater:sqlstring},\n            date_bin(interval '24 hours',b.start_at,b.origin),b.end_at,86400) t\n        LEFT JOIN text_tx m ON m.day=t.time\n        ORDER BY time\n    "
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "barAlignment": 1,
+            "fillOpacity": 85,
+            "lineWidth": 0,
+            "spanNulls": false,
+            "axisLabel": "Text packets",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          },
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "text",
+      "title": "",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 2
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "\ud83d\udfe0 Our repeater\u3000\u00b7\u3000\ud83d\udfe2 Direct reception\u3000\u00b7\u3000\ud83d\udfe3 Inferred one-hop\u3000\u00b7\u3000\ud83d\udd35 Relayed reception\u3000\u00b7\u3000\u26aa Unclassified"
+      },
+      "transparent": true
+    },
+    {
+      "id": 2,
+      "type": "geomap",
+      "title": "Contacts and relay paths",
+      "description": "Pins show the latest locations advertised to our radios. Colors use the selected time range. Direct means our radio heard an advertisement with no relays. An inferred one-hop link comes from adjacent key prefixes in a relay path. Arrows show consecutive, located hops from every route our radios heard in the selected time range.",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 17
+      },
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 51.77,
+          "lon": -0.02,
+          "zoom": 9
+        },
+        "basemap": {
+          "name": "OpenStreetMap",
+          "type": "osm-standard",
+          "config": {}
+        },
+        "controls": {
+          "showZoom": true,
+          "showAttribution": true,
+          "showScale": true,
+          "mouseWheelZoom": false
+        },
+        "tooltip": {
+          "mode": "details"
+        },
+        "layers": [
+          {
+            "name": "Contacts and observed relay hops",
+            "type": "network",
+            "tooltip": true,
+            "location": {
+              "mode": "coords",
+              "latitude": "latitude",
+              "longitude": "longitude"
+            },
+            "config": {
+              "showLegend": false,
+              "arrow": 1,
+              "style": {
+                "size": {
+                  "fixed": 7
+                },
+                "color": {
+                  "fixed": "gray",
+                  "field": "Contact"
+                },
+                "opacity": 0.95
+              },
+              "edgeStyle": {
+                "size": {
+                  "fixed": 2
+                },
+                "color": {
+                  "fixed": "blue"
+                },
+                "opacity": 0.8
+              }
+            }
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Contact"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Our repeater": {
+                        "text": "Our repeater",
+                        "color": "orange",
+                        "index": 0
+                      },
+                      "Direct reception": {
+                        "text": "Direct reception",
+                        "color": "green",
+                        "index": 1
+                      },
+                      "Inferred one-hop": {
+                        "text": "Inferred one-hop",
+                        "color": "purple",
+                        "index": 2
+                      },
+                      "Relayed reception": {
+                        "text": "Relayed reception",
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "Unclassified": {
+                        "text": "Unclassified",
+                        "color": "gray",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "nodes",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "\n        WITH captured AS MATERIALIZED (\n            SELECT * FROM mesh.consumer_relay_hops WHERE $__timeFilter(received_at)\n        )\n    \n        , relay_links AS (\n            SELECT h.ingest_id,h.public_key AS source,n.public_key AS target,h.received_at\n            FROM captured h JOIN captured n ON n.ingest_id=h.ingest_id AND n.hop=h.hop+1\n            WHERE h.public_key<>n.public_key\n        )\n    \n        , selected AS (\n            SELECT DISTINCT h.ingest_id FROM captured h\n            JOIN mesh.radio_dashboard d ON d.public_key=h.public_key\n            WHERE h.hop>0 AND d.device_id=${repeater:sqlstring}\n        )\n    \n        , adjacent AS (\n            SELECT l.*,d.public_key AS repeater_key\n            FROM relay_links l JOIN selected s USING (ingest_id)\n            JOIN mesh.radio_dashboard d ON d.device_id=${repeater:sqlstring} AND d.public_key IN (l.source,l.target)\n        )\n    \n        , one_hop AS (\n            SELECT DISTINCT CASE WHEN source=repeater_key THEN target ELSE source END AS public_key\n            FROM adjacent\n        ), heard AS (\n            SELECT a.public_key,bool_or(a.relayed IS FALSE) AS direct,bool_or(a.relayed IS TRUE) AS indirect\n            FROM mesh.local_reception_dashboard a\n            JOIN mesh.radio_dashboard d ON d.public_key=a.receiver_key\n            WHERE $__timeFilter(a.received_at)\n            GROUP BY a.public_key\n        )\n        SELECT c.public_key AS id,c.name AS title,c.latitude,c.longitude,c.role AS \"Role\",\n            CASE WHEN d.device_id IS NOT NULL THEN 'Our repeater'\n                 WHEN heard.direct THEN 'Direct reception'\n                 WHEN one_hop.public_key IS NOT NULL THEN 'Inferred one-hop'\n                 WHEN heard.indirect THEN 'Relayed reception'\n                 ELSE 'Unclassified' END AS \"Contact\",\n            c.received_at AS \"Location last heard\"\n        FROM mesh.consumer_contacts c\n        LEFT JOIN mesh.radio_dashboard d ON d.public_key=c.public_key AND d.device_id=${repeater:sqlstring}\n        LEFT JOIN one_hop ON one_hop.public_key=c.public_key\n        LEFT JOIN heard ON heard.public_key=c.public_key\n        ORDER BY c.name\n    "
+        },
+        {
+          "refId": "edges",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "\n        WITH captured AS MATERIALIZED (\n            SELECT * FROM mesh.consumer_relay_hops WHERE $__timeFilter(received_at)\n        )\n    \n        , relay_links AS (\n            SELECT h.ingest_id,h.public_key AS source,n.public_key AS target,h.received_at\n            FROM captured h JOIN captured n ON n.ingest_id=h.ingest_id AND n.hop=h.hop+1\n            WHERE h.public_key<>n.public_key\n        )\n    \n        SELECT l.source||':'||l.target AS id,l.source,l.target,count(*) AS \"Observations\"\n        FROM relay_links l\n        JOIN mesh.consumer_contacts a ON a.public_key=l.source\n        JOIN mesh.consumer_contacts b ON b.public_key=l.target\n        GROUP BY l.source,l.target ORDER BY count(*) DESC\n    "
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "First hops beside our repeater",
+      "description": "Longest resolved links immediately into or out of our repeater. Distances are straight lines between the latest advertised positions. Hop identities are inferred from key prefixes and sightings count received advertisements.",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 6
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "\n        WITH captured AS MATERIALIZED (\n            SELECT * FROM mesh.consumer_relay_hops WHERE $__timeFilter(received_at)\n        )\n    \n        , relay_links AS (\n            SELECT h.ingest_id,h.public_key AS source,n.public_key AS target,h.received_at\n            FROM captured h JOIN captured n ON n.ingest_id=h.ingest_id AND n.hop=h.hop+1\n            WHERE h.public_key<>n.public_key\n        )\n    \n        , selected AS (\n            SELECT DISTINCT h.ingest_id FROM captured h\n            JOIN mesh.radio_dashboard d ON d.public_key=h.public_key\n            WHERE h.hop>0 AND d.device_id=${repeater:sqlstring}\n        )\n    \n        , adjacent AS (\n            SELECT l.*,d.public_key AS repeater_key\n            FROM relay_links l JOIN selected s USING (ingest_id)\n            JOIN mesh.radio_dashboard d ON d.device_id=${repeater:sqlstring} AND d.public_key IN (l.source,l.target)\n        )\n    \n        , observations AS (\n            SELECT source,target,count(*) AS sightings,max(received_at) AS heard_at\n            FROM adjacent GROUP BY source,target\n        )\n        SELECT a.name AS \"From\",b.name AS \"To\",\n            2*6371.0088*asin(least(1.0,sqrt(\n                power(sin(radians(b.latitude-a.latitude)/2),2)\n                + cos(radians(a.latitude))*cos(radians(b.latitude))\n                * power(sin(radians(b.longitude-a.longitude)/2),2)\n            ))) AS \"Distance (km)\",\n            l.sightings AS \"Sightings\",l.heard_at AS \"Last heard\"\n        FROM observations l\n        JOIN mesh.consumer_contacts a ON a.public_key=l.source\n        JOIN mesh.consumer_contacts b ON b.public_key=l.target\n        ORDER BY \"Distance (km)\" DESC,l.heard_at DESC LIMIT 50\n    "
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Distance (km)"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Recent paths via our repeater",
+      "description": "# marks a hop whose identity could not be resolved from its prefix.",
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 10
+      },
+      "options": {
+        "maxRowHeight": 90,
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "\n        WITH captured AS MATERIALIZED (\n            SELECT * FROM mesh.consumer_relay_hops WHERE $__timeFilter(received_at)\n        )\n    \n        , selected AS (\n            SELECT DISTINCT h.ingest_id FROM captured h\n            JOIN mesh.radio_dashboard d ON d.public_key=h.public_key\n            WHERE h.hop>0 AND d.device_id=${repeater:sqlstring}\n        )\n    \n        , paths AS (\n            SELECT coalesce(h.origin_name,min(h.label) FILTER (WHERE h.hop=0)) AS origin,\n                   h.hops,string_agg(h.label,' \u2192 ' ORDER BY h.hop) FILTER (WHERE h.hop>0) AS relays,\n                   h.received_at\n            FROM selected s JOIN captured h USING (ingest_id)\n            GROUP BY h.ingest_id,h.origin_name,h.hops,h.received_at\n        )\n        SELECT origin AS \"From\",relays AS \"Relay path\",hops AS \"Hops\",max(received_at) AS \"Last heard\"\n        FROM paths GROUP BY origin,relays,hops ORDER BY max(received_at) DESC LIMIT 50\n    "
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "From"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hops"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last heard"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Relay path"
+            },
+            "properties": [
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

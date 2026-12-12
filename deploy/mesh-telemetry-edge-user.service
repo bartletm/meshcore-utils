@@ -1,0 +1,17 @@
+[Unit]
+Description=MeshCore repeater USB telemetry collector
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/mesh-telemetry/edge
+ExecStart=/usr/bin/python3 -B -m meshtelemetry.edge --config %h/.config/mesh-telemetry/edge/collector.json
+Restart=always
+RestartSec=5
+TimeoutStopSec=85
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

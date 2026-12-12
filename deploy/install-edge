@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+if [ "$#" -ne 3 ]; then
+    echo 'Usage: sudo deploy/install-edge COLLECTOR_CONFIG COLLECTOR_TOKEN CA_CERT' >&2
+    exit 2
+fi
+source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+python3 -c 'import serial'
+if ! id mesh-collector >/dev/null 2>&1; then
+    useradd --system --user-group --no-create-home --shell /usr/sbin/nologin mesh-collector
+fi
+install -d -m 0755 /opt/mesh-telemetry/edge/meshtelemetry /etc/mesh-telemetry
+for module in __init__ protocol serialio edge probe repeater_settings; do
+    install -m 0644 "$source_dir/meshtelemetry/$module.py" /opt/mesh-telemetry/edge/meshtelemetry/
+done
+install -m 0644 "$1" /etc/mesh-telemetry/collector.json
+install -m 0600 "$2" /etc/mesh-telemetry/collector.token
+install -m 0644 "$3" /etc/mesh-telemetry/ca.pem
+install -m 0644 "$source_dir/deploy/mesh-telemetry-edge.service" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable mesh-telemetry-edge.service
+systemctl restart mesh-telemetry-edge.service

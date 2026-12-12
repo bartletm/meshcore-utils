@@ -1,0 +1,80 @@
+#!/bin/sh
+set -eu
+
+if [ "$(id -u)" -eq 0 ]; then
+    echo 'Run this installer as the account that will own the radio.' >&2
+    exit 2
+fi
+if [ "$#" -ne 0 ] && { [ "$#" -ne 1 ] || [ "$1" != "--migrate-system" ]; }; then
+    echo 'Usage: deploy/install-edge-user [--migrate-system]' >&2
+    exit 2
+fi
+
+umask 077
+source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+program="$HOME/.local/share/mesh-telemetry/edge"
+config="$HOME/.config/mesh-telemetry/edge"
+state="$HOME/.local/state/mesh-telemetry-edge"
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+old_unit=mesh-telemetry-edge.service
+new_unit=mesh-telemetry-edge-user.service
+
+python3 -c 'import serial'
+old_active=$(systemctl is-active "$old_unit" || true)
+if [ "$old_active" = "active" ] && [ "$#" -ne 1 ]; then
+    echo 'The system collector owns USB. Pass --migrate-system for the first cutover.' >&2
+    exit 1
+fi
+if [ "$#" -eq 1 ]; then
+    sudo -v
+    test "$old_active" = active
+    test ! -e "$state/spool.sqlite3"
+fi
+install -d -m 0700 "$program/meshtelemetry" "$config" "$state" "$units"
+for module in __init__ protocol serialio edge probe repeater_settings; do
+    install -m 0600 "$source_dir/meshtelemetry/$module.py" "$program/meshtelemetry/"
+done
+install -m 0600 "$source_dir/deploy/$new_unit" "$units/"
+systemctl --user daemon-reload
+
+rollback=false
+recover() {
+    if "$rollback"; then
+        systemctl --user disable --now "$new_unit" || true
+        sudo -n systemctl enable --now "$old_unit"
+    fi
+}
+trap recover EXIT
+
+if [ "$#" -eq 1 ]; then
+    python3 - "$config" "$state" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+directory, state = map(Path, sys.argv[1:])
+old = json.loads(Path("/etc/mesh-telemetry/collector.json").read_text())
+old.update(ca_file=str(directory / "ca.pem"), token_file=str(directory / "collector.token"),
+           spool=str(state / "spool.sqlite3"))
+(directory / "collector.json").write_text(json.dumps(old, indent=2) + "\n")
+PY
+    install -m 0600 /etc/mesh-telemetry/ca.pem "$config/ca.pem"
+    sudo -n install -m 0600 -o "$(id -u)" -g "$(id -g)" /etc/mesh-telemetry/collector.token "$config/collector.token"
+    sudo -n loginctl enable-linger "$(id -un)"
+    rollback=true
+    sudo -n systemctl disable --now "$old_unit"
+    sudo -n install -m 0600 -o "$(id -u)" -g "$(id -g)" /var/lib/mesh-telemetry-edge/spool.sqlite3 "$state/spool.sqlite3"
+    if sudo -n test -f /var/lib/mesh-telemetry-edge/spool.sqlite3-journal; then
+        sudo -n install -m 0600 -o "$(id -u)" -g "$(id -g)" \
+            /var/lib/mesh-telemetry-edge/spool.sqlite3-journal "$state/spool.sqlite3-journal"
+    fi
+fi
+
+for file in collector.json collector.token ca.pem; do
+    test -s "$config/$file"
+done
+systemctl --user enable "$new_unit"
+systemctl --user restart "$new_unit"
+systemctl --user is-active --quiet "$new_unit"
+rollback=false
+trap - EXIT

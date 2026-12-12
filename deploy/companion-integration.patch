@@ -1,0 +1,70 @@
+--- companion_service.py
++++ companion_service.py
+@@ -13,6 +13,8 @@
+ 
+ from aiohttp import web
+ from meshcore import EventType
++
++from meshtelemetry.air import signing_message
+ 
+ from radio import ROOT, config, connection, device_info, json_value, payload
+ 
+@@ -98,7 +100,12 @@
+         self.next_tx = 0.0
+ 
+     def record(self, event):
+-        self.events.add(event.type.value, {"payload": event.payload, "attributes": event.attributes})
++        data = {"payload": event.payload, "attributes": event.attributes}
++        if event.type == EventType.RX_LOG_DATA and self.radio and self.radio.self_info:
++            info = self.radio.self_info
++            if all("radio_" + name in info for name in ("freq", "bw", "sf", "cr")):
++                data["capture_radio"] = {name: info["radio_" + name] for name in ("freq", "bw", "sf", "cr")}
++        self.events.add(event.type.value, data)
+ 
+     def health(self):
+         return {
+@@ -179,6 +186,8 @@
+             except (OSError, RuntimeError, TimeoutError) as exc:
+                 raise web.HTTPBadGateway(text="Command failed or returned no usable response") from exc
+             self.last_response = utc_now()
++            if transmit:
++                self.events.add("tx_request_accepted", {"command": method})
+             return result
+ 
+ 
+@@ -309,6 +318,35 @@
+         channel_index = number(data.get("channel"), 0, 39)
+         result = await radio.call("send_chan_msg", channel_index, message(data), transmit=True)
+         return web.json_response({"accepted": True, "radio_response": result}, dumps=encode)
++
++    @routes.post("/v1/integration-sign")
++    async def integration_sign(request):
++        data = await json_body(request)
++        if set(data) != {"purpose", "data", "key"}:
++            raise web.HTTPBadRequest(text="Invalid signing request")
++        key = public_key(data["key"])
++        try:
++            signing = signing_message(data["purpose"], data["data"], key, int(time.time()))
++        except (ValueError, TypeError, KeyError, UnicodeError) as exc:
++            raise web.HTTPBadRequest(text="Invalid integration signing data") from exc
++
++        async with radio.lock:
++            device = radio.radio
++            if device is None or not device.connection_manager.is_connected:
++                raise web.HTTPServiceUnavailable(text="USB Companion is disconnected")
++            try:
++                info = payload(await device.commands.send_appstart())
++                actual_key = info["public_key"]
++                if isinstance(actual_key, bytes):
++                    actual_key = actual_key.hex()
++                if actual_key.lower() != key:
++                    raise web.HTTPConflict(text="Signing identity differs from the live companion")
++                signature = payload(await device.commands.sign(signing))["signature"]
++                if not isinstance(signature, bytes) or len(signature) != 64:
++                    raise RuntimeError("Invalid signature response")
++            except (OSError, RuntimeError, TimeoutError, KeyError) as exc:
++                raise web.HTTPBadGateway(text="Device signature unavailable") from exc
++        return web.json_response({"signature": signature.hex()})
+ 
+     app.add_routes(routes)
+     return app

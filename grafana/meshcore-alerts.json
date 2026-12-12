@@ -1,0 +1,1628 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "MeshCore",
+      "folder": "MeshCore",
+      "interval": "1m",
+      "rules": [
+        {
+          "uid": "meshcore-repeater-unavailable",
+          "title": "Repeater telemetry unavailable",
+          "condition": "C",
+          "for": "1m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Repeater telemetry unavailable"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN EXISTS(SELECT 1 FROM mesh.radio_dashboard d WHERE d.device_id=a.device_id AND d.role='repeater') AND a.last_contact>now()-interval '2 minutes' AND (a.last_core IS NULL OR a.last_core<now()-interval '2 minutes') THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-collector-unavailable",
+          "title": "Collector unavailable",
+          "condition": "C",
+          "for": "2m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Collector unavailable"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN a.last_contact IS NOT NULL AND a.last_contact<now()-interval '2 minutes' THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-usb",
+          "title": "USB serial disconnected",
+          "condition": "C",
+          "for": "2m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "USB serial disconnected"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN a.health_at>now()-interval '2 minutes' AND (a.health->>'serial_connected')::boolean=false THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-battery-low",
+          "title": "Battery voltage low",
+          "condition": "C",
+          "for": "10m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Battery voltage low"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN a.last_core>now()-interval '2 minutes' AND a.battery_v>0 AND a.battery_v<a.battery_low_v THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-battery-decline",
+          "title": "Battery voltage declining",
+          "condition": "C",
+          "for": "20m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Battery voltage declining"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN a.last_core>now()-interval '2 minutes' AND EXISTS(\n        SELECT 1 FROM mesh.stat s WHERE s.device_id=a.device_id AND command='stats-core' AND time>now()-interval '90 minutes'\n        HAVING count(*)>=30 AND max(time)-min(time)>=interval '45 minutes'\n        AND regr_slope((value->>'battery_v')::float8,extract(epoch FROM time)::float8)*3600<-a.decline_v_per_hour) THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-reboot",
+          "title": "Repeater reboot detected",
+          "condition": "C",
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Repeater reboot detected"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN EXISTS(SELECT 1 FROM mesh.event e WHERE e.device_id=a.device_id AND kind='device_reboot' AND time>now()-interval '5 minutes') THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-device-errors",
+          "title": "New device error flags",
+          "condition": "C",
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "New device error flags"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN EXISTS(SELECT 1 FROM mesh.event e WHERE e.device_id=a.device_id AND kind='new_device_errors' AND time>now()-interval '5 minutes') THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-queue",
+          "title": "Sustained TX queue buildup",
+          "condition": "C",
+          "for": "5m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Sustained TX queue buildup"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN a.last_core>now()-interval '2 minutes' AND a.queue_len>=a.queue_depth THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-rx-errors",
+          "title": "Elevated driver receive error rate",
+          "condition": "C",
+          "for": "5m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Elevated driver receive error rate"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN EXISTS(SELECT 1 FROM mesh.stat_delta s WHERE s.device_id=a.device_id AND command='stats-packets'\n        AND since>=now()-interval '15 minutes' AND time>=now()-interval '15 minutes'\n        HAVING sum((delta->>'recv')::bigint+(delta->>'recv_errors')::bigint)>=a.rx_min_samples\n        AND 100.0*sum((delta->>'recv_errors')::bigint)/\n        nullif(sum((delta->>'recv')::bigint+(delta->>'recv_errors')::bigint),0)>=a.rx_error_pct) THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-airtime",
+          "title": "TX airtime approaching configured reference",
+          "condition": "C",
+          "for": "10m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "TX airtime approaching configured reference"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN EXISTS(SELECT 1 FROM mesh.airtime(a.device_id,now(),now(),60) w WHERE window_seconds=3600\n        AND w.tx_pct>=a.tx_limit_pct*0.8) THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-buffer",
+          "title": "Collector buffer growing",
+          "condition": "C",
+          "for": "5m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Collector buffer growing"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN a.health_at>now()-interval '2 minutes' AND (a.health->>'oldest_seconds')::float8>180\n        AND EXISTS(SELECT 1 FROM mesh.status s JOIN mesh.collector_health h USING(collector_id)\n        WHERE s.device_id=a.device_id AND h.time>now()-interval '10 minutes'\n        HAVING count(*)>=3 AND regr_slope((h.value->>'pending')::float8,extract(epoch FROM h.time)::float8)>0) THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-log",
+          "title": "Repeated log retrieval or parsing failures",
+          "condition": "C",
+          "for": "2m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Repeated log retrieval or parsing failures"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN (SELECT count(*) FROM mesh.command_sample c WHERE c.device_id=a.device_id\n          AND c.time>now()-interval '10 minutes'\n          AND ((c.command='log' AND c.status NOT IN ('complete','serial_backoff')) OR c.parse_error IS NOT NULL))>=3\n        OR EXISTS(SELECT 1 FROM mesh.event e WHERE e.device_id=a.device_id\n          AND time>now()-interval '10 minutes' AND kind IN ('log_discontinuous','log_empty','log_truncated')) THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-log-capacity",
+          "title": "Device packet log approaching flash capacity",
+          "condition": "C",
+          "for": "5m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Device packet log approaching flash capacity"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN a.last_full_log>now()-interval '2 hours' AND a.log_bytes>=a.log_warning_bytes THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-clock",
+          "title": "Device clock out of sync",
+          "condition": "C",
+          "for": "10m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Device clock out of sync"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,a.device_id AS device,\n         CASE WHEN a.last_core>now()-interval '2 minutes' AND abs(a.last_skew_seconds)>a.clock_skew_seconds THEN 1.0 ELSE 0.0 END::float8 AS value\n         FROM mesh.alert_status a ORDER BY time",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-storage",
+          "title": "Central storage or processing unavailable",
+          "condition": "C",
+          "for": "3m",
+          "noDataState": "Alerting",
+          "execErrState": "Alerting",
+          "annotations": {
+            "summary": "Central storage or processing unavailable"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time, CASE WHEN oldest_seconds>180 THEN 1.0 ELSE 0.0 END::float8 AS value FROM mesh.processing_health",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-companion-usb",
+          "title": "Companion USB connection unavailable",
+          "condition": "C",
+          "for": "2m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "Companion USB connection unavailable"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,device_id AS device,CASE WHEN last_contact>now()-interval '2 minutes' AND serial_connected=false THEN 1.0 ELSE 0.0 END::float8 AS value FROM mesh.radio_dashboard WHERE role='companion'",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "meshcore-publication",
+          "title": "External MeshCore publication failing",
+          "condition": "C",
+          "for": "5m",
+          "noDataState": "OK",
+          "execErrState": "OK",
+          "annotations": {
+            "summary": "External MeshCore publication failing"
+          },
+          "labels": {
+            "service": "meshcore",
+            "severity": "warning"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "mesh-telemetry-postgres",
+              "model": {
+                "refId": "A",
+                "datasource": {
+                  "type": "postgres",
+                  "uid": "mesh-telemetry-postgres"
+                },
+                "editorMode": "code",
+                "format": "time_series",
+                "rawQuery": true,
+                "rawSql": "SELECT now() AS time,service,CASE WHEN enabled AND last_error IS NOT NULL THEN 1.0 ELSE 0.0 END::float8 AS value FROM mesh.integration_dashboard",
+                "intervalMs": 60000,
+                "maxDataPoints": 100
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.5
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

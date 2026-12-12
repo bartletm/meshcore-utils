@@ -1,0 +1,19 @@
+[Unit]
+Description=MeshCore central ingestion and processing
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/mesh-telemetry/central
+ExecStart=%h/.local/share/mesh-telemetry/central/.venv/bin/python -B -m meshtelemetry.server --config %h/.config/mesh-telemetry/central.json
+LoadCredential=database:%h/.config/mesh-telemetry/database
+LoadCredential=tls_key:%h/.config/mesh-telemetry/server.key
+Restart=always
+RestartSec=5
+TimeoutStopSec=45
+UMask=0077
+NoNewPrivileges=true
+MemoryMax=768M
+TasksMax=32
+
+[Install]
+WantedBy=default.target

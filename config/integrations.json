@@ -1,0 +1,9 @@
+{
+  "map_enabled": false,
+  "letsmesh_enabled": false,
+  "publish_repeater_location": false,
+  "publish_observer_location": false,
+  "public_read_checks": false,
+  "region": "LON",
+  "repeater_keys": []
+}
