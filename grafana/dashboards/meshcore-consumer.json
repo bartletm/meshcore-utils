@@ -306,8 +306,8 @@
     {
       "id": 3,
       "type": "table",
-      "title": "Recent paths via our repeater",
-      "description": "# marks a hop whose identity could not be resolved from its prefix.",
+      "title": "Recent advertisement paths via our repeater",
+      "description": "Routes from verified node advertisements heard by our receivers. Channel message paths are recorded separately in the receiver log. # marks an unresolved hop prefix.",
       "gridPos": {
         "x": 0,
         "y": 34,

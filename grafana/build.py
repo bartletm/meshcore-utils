@@ -531,7 +531,7 @@ def consumer():
                     overrides=[{"matcher": {"id": "byName", "options": "Distance (km)"},
                                 "properties": [{"id": "decimals", "value": 1}]}])
     dashboard.panels[-1]["id"] = 5
-    dashboard.panel("Recent paths via our repeater", "table", through_repeater + """
+    dashboard.panel("Recent advertisement paths via our repeater", "table", through_repeater + """
         , paths AS (
             SELECT coalesce(h.origin_name,min(h.label) FILTER (WHERE h.hop=0)) AS origin,
                    h.hops,string_agg(h.label,' → ' ORDER BY h.hop) FILTER (WHERE h.hop>0) AS relays,
@@ -541,7 +541,10 @@ def consumer():
         )
         SELECT origin AS "From",relays AS "Relay path",hops AS "Hops",max(received_at) AS "Last heard"
         FROM paths GROUP BY origin,relays,hops ORDER BY max(received_at) DESC LIMIT 50
-    """, width=24, height=10, description="# marks a hop whose identity could not be resolved from its prefix.",
+    """, width=24, height=10,
+                    description="Routes from verified node advertisements heard by our receivers. "
+                                "Channel message paths are recorded separately in the receiver log. "
+                                "# marks an unresolved hop prefix.",
                     options={"maxRowHeight": 90}, overrides=[
                         {"matcher": {"id": "byName", "options": column},
                          "properties": [{"id": "custom.width", "value": width}]}
