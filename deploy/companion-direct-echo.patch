@@ -1,0 +1,76 @@
+--- companion_service.py
++++ companion_service.py
+@@ -134,6 +134,11 @@
+                         EventType.CHANNEL_MSG_RECV,
+                         lambda event: self.mentions.record(event.payload, datetime.now(UTC)),
+                     )
++                    if self.mentions.direct_public_key is not None:
++                        radio.subscribe(
++                            EventType.CONTACT_MSG_RECV,
++                            lambda event: self.mentions.record_direct(event.payload, datetime.now(UTC)),
++                        )
+                 radio.subscribe(EventType.MESSAGES_WAITING, lambda _: self.wakeup.set())
+                 radio.subscribe(EventType.DISCONNECTED, lambda _: self.wakeup.set())
+                 payload(await radio.connect())
+@@ -179,22 +184,34 @@
+                     return
+             self.wakeup.set()
+
+-    async def reply_to_mention(self, slot, text):
++    async def send_automatic_reply(self, recipient, text):
++        direct = isinstance(recipient, str)
++        method = "send_msg" if direct else "send_chan_msg"
++
+         async def check(device):
+-            channel = payload(await device.commands.get_channel(slot))
+-            return self.mentions.matches_channel(device.self_info.get("name"), channel)
++            node = device.self_info.get("name")
++            if node != self.mentions.node:
++                return False
++            if direct:
++                contacts = payload(await device.commands.get_contacts())
++                return [key for key in contacts if key.startswith(recipient[:12])] == [recipient]
++            channel = payload(await device.commands.get_channel(recipient))
++            return self.mentions.matches_channel(node, channel)
+
+         while True:
+             try:
+-                await self.call("send_chan_msg", slot, text, transmit=True, check=check)
+-                LOG.info("Accepted automatic mention reply on slot %d", slot)
++                await self.call(method, recipient, text, transmit=True, check=check)
++                if direct:
++                    LOG.info("Accepted automatic DM echo")
++                else:
++                    LOG.info("Accepted automatic mention reply on slot %d", recipient)
+                 return
+             except web.HTTPTooManyRequests:
+                 await asyncio.sleep(max(0.1, self.next_tx - time.monotonic()))
+             except web.HTTPServiceUnavailable:
+                 await asyncio.sleep(2)
+             except (web.HTTPConflict, web.HTTPBadGateway) as exc:
+-                LOG.warning("Automatic mention reply failed on slot %d (%s)", slot, exc.status)
++                LOG.warning("Automatic reply failed for %s (HTTP %s)", method, exc.status)
+                 return
+
+     async def call(self, method, *args, transmit=False, transform=payload, check=None):
+@@ -208,7 +225,7 @@
+                     raise web.HTTPTooManyRequests(text="RF command rate limit", headers={"Retry-After": "30"})
+             try:
+                 if check is not None and not await check(radio):
+-                    raise web.HTTPConflict(text="Configured mention channel does not match the radio")
++                    raise web.HTTPConflict(text="Configured reply destination does not match the radio")
+                 if transmit:
+                     self.next_tx = time.monotonic() + MIN_TX_INTERVAL
+                 result = transform(await getattr(radio.commands, method)(*args))
+@@ -400,8 +417,10 @@
+         async with asyncio.TaskGroup() as group:
+             tasks = [group.create_task(radio.run(), name="radio")]
+             if mentions is not None:
+-                tasks.append(group.create_task(mentions.run(radio.reply_to_mention), name="mentions"))
++                tasks.append(group.create_task(mentions.run(radio.send_automatic_reply), name="replies"))
+                 LOG.info("Automatic mention replies enabled on slot %d", mentions.slot)
++                if mentions.direct_public_key is not None:
++                    LOG.info("Automatic DM echoes enabled for one contact")
+             await stop.wait()
+             for task in tasks:
+                 task.cancel()

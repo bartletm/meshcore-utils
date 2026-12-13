@@ -8,6 +8,7 @@ from meshtelemetry.companion_mentions import MentionReplies
 
 
 TEST_KEY = bytes(range(16))
+DIRECT_PUBLIC_KEY = bytes(range(32)).hex()
 
 
 class MentionReplyTests(unittest.IsolatedAsyncioTestCase):
@@ -15,6 +16,7 @@ class MentionReplyTests(unittest.IsolatedAsyncioTestCase):
         self.replies = MentionReplies({
             "node": "Home Radio", "sender": "Mobile Radio", "channel": "Private", "slot": 1,
             "key_sha256": hashlib.sha256(TEST_KEY).hexdigest(), "timezone": "Europe/London",
+            "direct_public_key": DIRECT_PUBLIC_KEY,
         })
         self.received_at = datetime(2026, 7, 12, 14, 24, 39, tzinfo=UTC)
         self.message = {
@@ -65,8 +67,8 @@ class MentionReplyTests(unittest.IsolatedAsyncioTestCase):
         long = {**exact, "text": exact["text"] + "🎵"}
         self.replies.record(exact, self.received_at)
         self.replies.record(long, self.received_at)
-        full_reply = self.replies.pending.get_nowait()
-        short_reply = self.replies.pending.get_nowait()
+        _, full_reply = self.replies.pending.get_nowait()
+        _, short_reply = self.replies.pending.get_nowait()
         self.assertTrue(full_reply.endswith(f"“{prefix}🎵”"))
         self.assertEqual(len(f"Home Radio: {full_reply}".encode("utf-8")), 160)
         self.assertTrue(short_reply.endswith(f"“{prefix}…”"))
@@ -78,3 +80,41 @@ class MentionReplyTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.replies.matches_channel("Other Radio", channel))
         self.assertFalse(self.replies.matches_channel("Home Radio", {**channel, "channel_name": "Other"}))
         self.assertFalse(self.replies.matches_channel("Home Radio", {**channel, "channel_secret": bytes(16)}))
+
+    async def test_echoes_plain_direct_text_once_to_the_configured_contact(self):
+        message = {
+            "pubkey_prefix": DIRECT_PUBLIC_KEY[:12], "txt_type": 0, "sender_timestamp": 42,
+            "text": "Ready to go\nSee you soon",
+        }
+        self.replies.record_direct({**message, "pubkey_prefix": "f" * 12}, self.received_at)
+        self.replies.record_direct({**message, "txt_type": 2}, self.received_at)
+        self.replies.record_direct(message, self.received_at)
+        self.replies.record_direct(message, self.received_at)
+        self.assertEqual(self.replies.pending.qsize(), 1)
+        send = AsyncMock(side_effect=asyncio.CancelledError)
+        with self.assertRaises(asyncio.CancelledError):
+            await self.replies.run(send)
+        send.assert_awaited_once_with(
+            DIRECT_PUBLIC_KEY, "Received at 2026-07-12 15:24:39\n“Ready to go\nSee you soon”",
+        )
+
+    def test_long_direct_quote_fits_one_message_without_splitting_utf8(self):
+        self.replies.record_direct({
+            "pubkey_prefix": DIRECT_PUBLIC_KEY[:12], "txt_type": 0, "sender_timestamp": 44,
+            "text": "🎵" * 40,
+        }, self.received_at)
+        recipient, reply = self.replies.pending.get_nowait()
+        self.assertEqual(recipient, DIRECT_PUBLIC_KEY)
+        self.assertTrue(reply.endswith("🎵…”"))
+        self.assertLessEqual(len(reply.encode("utf-8")), 140)
+
+    def test_existing_config_ignores_direct_messages(self):
+        replies = MentionReplies({
+            "node": "Home Radio", "sender": "Mobile Radio", "channel": "Private", "slot": 1,
+            "key_sha256": hashlib.sha256(TEST_KEY).hexdigest(), "timezone": "Europe/London",
+        })
+        replies.record_direct({
+            "pubkey_prefix": DIRECT_PUBLIC_KEY[:12], "txt_type": 0, "sender_timestamp": 42,
+            "text": "Ready to go",
+        }, self.received_at)
+        self.assertTrue(replies.pending.empty())

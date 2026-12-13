@@ -398,6 +398,8 @@ After joining the private channel on the USB Companion, use `deploy/install-comp
 
 A message from the configured sender containing `@Radio Name` or `@[Radio Name]` in that channel queues a reply with the companion's local receipt time, including seconds, and the original message body in quotes. The quote ends with an ellipsis if the full reply exceeds one MeshCore message. MeshCore carries the sender display name as text within a group message. Replies use the companion's existing RF send interval and verify the channel name and key before transmitting. To disable replies, remove `state/mention-replies.json` and restart `meshcore-companion.service`.
 
+To also echo direct messages from one saved Companion contact, add its full 64-character public key as `direct_public_key` in the private config and rerun the installer. Each plain-text DM from that contact gets the same timestamped quote in its DM conversation, with truncation when needed to fit one message. DM and channel replies share the existing RF send interval.
+
 ### Review and enable public integrations
 
 Use [config/integrations.json](config/integrations.json) as the example for an `integrations` object in private `central.json`. The example has public checks, publishers and location sharing disabled. Populate `repeater_keys` with all owned repeater keys that need protection, including ones that are not yet registered in central. Set the three-letter region code for LetsMesh. The configured region can itself reveal a general area.
