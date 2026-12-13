@@ -1,0 +1,84 @@
+#!/bin/sh
+set -eu
+if [ "$#" -ne 1 ]; then
+    echo 'Usage: deploy/install-companion-mentions PRIVATE_CONFIG' >&2
+    exit 2
+fi
+
+umask 077
+source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+companion="$HOME/dev/heltec"
+module=meshtelemetry/companion_mentions.py
+config=state/mention-replies.json
+program=companion_service.py
+unit=meshcore-companion.service
+python="$companion/.venv/bin/python"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+cp "$companion/$program" "$scratch/$program"
+cp "$1" "$scratch/mention-replies.json"
+hook="$source_dir/deploy/companion-mentions.patch"
+if patch -d "$scratch" -p0 --batch --forward --dry-run < "$hook" >/dev/null 2>&1; then
+    patch -d "$scratch" -p0 --batch --forward < "$hook"
+elif ! patch -d "$scratch" -p0 --batch --reverse --dry-run < "$hook" >/dev/null 2>&1; then
+    echo 'The installed companion service differs from the supported source.' >&2
+    exit 1
+fi
+PYTHONPATH="$source_dir" "$python" - "$scratch" <<'PY'
+import ast
+from pathlib import Path
+import sys
+from meshtelemetry.companion_mentions import MentionReplies
+
+staged = Path(sys.argv[1])
+ast.parse((staged / "companion_service.py").read_text())
+MentionReplies.from_file(staged / "mention-replies.json")
+PY
+
+for path in "$program" "$module" "$config"; do
+    if test -f "$companion/$path"; then
+        mkdir -p "$scratch/original/$(dirname -- "$path")"
+        cp -p "$companion/$path" "$scratch/original/$path"
+    fi
+done
+
+healthy() (
+    cd "$companion"
+    "$python" - <<'PY'
+import time
+from types import SimpleNamespace
+from meshctl import ROOT, request
+from radio import config
+
+port = config()["api_port"]
+options = SimpleNamespace(url=f"http://127.0.0.1:{port}", token_file=ROOT / "state" / "api.token")
+for _ in range(20):
+    try:
+        if request("health", options)["connected"]:
+            break
+    except OSError:
+        pass
+    time.sleep(1)
+else:
+    raise SystemExit("USB companion did not reconnect")
+PY
+)
+
+if install -m 0600 "$source_dir/$module" "$companion/$module" &&
+   install -m 0600 "$scratch/mention-replies.json" "$companion/$config" &&
+   install -m 0600 "$scratch/$program" "$companion/$program" &&
+   systemctl --user restart "$unit" && healthy; then
+    exit 0
+fi
+
+echo 'Restoring the previous companion installation.' >&2
+for path in "$program" "$module" "$config"; do
+    if test -f "$scratch/original/$path"; then
+        cp -p "$scratch/original/$path" "$companion/$path"
+    else
+        rm -f "$companion/$path"
+    fi
+done
+systemctl --user restart "$unit"
+exit 1

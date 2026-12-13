@@ -392,6 +392,12 @@ journalctl --user -u mesh-telemetry-companion-bridge.service -n 30 --no-pager
 
 The bridge sends selected infrastructure contacts and advertisements plus status metadata. Companion chat history remains with the owner. The event cursor advances only after acknowledgement of the relevant batch. A sustained outage can overrun the owner's bounded ring. Watch `buffer_gaps`. The USB owner's connection and TX-request status have separate meanings from RF transmissions.
 
+### Enable private-channel mention replies
+
+After joining the private channel on the USB Companion, use `deploy/install-companion-mentions PRIVATE_CONFIG` on the companion host. Supply JSON with `node` and `sender` set to the radio's name and the sender's exact display name, `channel` set to the private channel's name, `slot` set to its numeric device slot, `key_sha256` set to the SHA-256 hex digest of the 16 decoded key bytes, and `timezone` set to an IANA time zone such as `Europe/London`. The installer saves this configuration under `state/mention-replies.json` and restarts the existing companion service. Keep the configuration with the companion's private state.
+
+A message from the configured sender containing `@Radio Name` or `@[Radio Name]` in that channel queues a reply with the companion's local receipt time, including seconds, and the original message body in quotes. The quote ends with an ellipsis if the full reply exceeds one MeshCore message. MeshCore carries the sender display name as text within a group message. Replies use the companion's existing RF send interval and verify the channel name and key before transmitting. To disable replies, remove `state/mention-replies.json` and restart `meshcore-companion.service`.
+
 ### Review and enable public integrations
 
 Use [config/integrations.json](config/integrations.json) as the example for an `integrations` object in private `central.json`. The example has public checks, publishers and location sharing disabled. Populate `repeater_keys` with all owned repeater keys that need protection, including ones that are not yet registered in central. Set the three-letter region code for LetsMesh. The configured region can itself reveal a general area.

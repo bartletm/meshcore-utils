@@ -1,0 +1,101 @@
+--- companion_service.py
++++ companion_service.py
+@@ -11,6 +11,8 @@
+ import sqlite3
+ import time
+ 
++from meshtelemetry.companion_mentions import MentionReplies
++
+ from aiohttp import web
+ from meshcore import EventType
+ 
+@@ -88,9 +90,10 @@
+ 
+ 
+ class Companion:
+-    def __init__(self, settings, events):
++    def __init__(self, settings, events, mentions=None):
+         self.settings = settings
+         self.events = events
++        self.mentions = mentions
+         self.lock = asyncio.Lock()
+         self.wakeup = asyncio.Event()
+         self.radio = None
+@@ -126,6 +129,11 @@
+                 radio = connection(self.settings)
+                 for kind in EVENT_TYPES:
+                     radio.subscribe(kind, self.record)
++                if self.mentions is not None:
++                    radio.subscribe(
++                        EventType.CHANNEL_MSG_RECV,
++                        lambda event: self.mentions.record(event.payload, datetime.now(UTC)),
++                    )
+                 radio.subscribe(EventType.MESSAGES_WAITING, lambda _: self.wakeup.set())
+                 radio.subscribe(EventType.DISCONNECTED, lambda _: self.wakeup.set())
+                 payload(await radio.connect())
+@@ -171,7 +179,25 @@
+                     return
+             self.wakeup.set()
+ 
+-    async def call(self, method, *args, transmit=False, transform=payload):
++    async def reply_to_mention(self, slot, text):
++        async def check(device):
++            channel = payload(await device.commands.get_channel(slot))
++            return self.mentions.matches_channel(device.self_info.get("name"), channel)
++
++        while True:
++            try:
++                await self.call("send_chan_msg", slot, text, transmit=True, check=check)
++                LOG.info("Accepted automatic mention reply on slot %d", slot)
++                return
++            except web.HTTPTooManyRequests:
++                await asyncio.sleep(max(0.1, self.next_tx - time.monotonic()))
++            except web.HTTPServiceUnavailable:
++                await asyncio.sleep(2)
++            except (web.HTTPConflict, web.HTTPBadGateway) as exc:
++                LOG.warning("Automatic mention reply failed on slot %d (%s)", slot, exc.status)
++                return
++
++    async def call(self, method, *args, transmit=False, transform=payload, check=None):
+         async with self.lock:
+             radio = self.radio
+             if radio is None or not radio.connection_manager.is_connected:
+@@ -180,8 +206,11 @@
+                 now = time.monotonic()
+                 if now < self.next_tx:
+                     raise web.HTTPTooManyRequests(text="RF command rate limit", headers={"Retry-After": "30"})
+-                self.next_tx = now + MIN_TX_INTERVAL
+             try:
++                if check is not None and not await check(radio):
++                    raise web.HTTPConflict(text="Configured mention channel does not match the radio")
++                if transmit:
++                    self.next_tx = time.monotonic() + MIN_TX_INTERVAL
+                 result = transform(await getattr(radio.commands, method)(*args))
+             except (OSError, RuntimeError, TimeoutError) as exc:
+                 raise web.HTTPBadGateway(text="Command failed or returned no usable response") from exc
+@@ -358,7 +387,8 @@
+     if not re.fullmatch(rb"[A-Za-z0-9_-]{43,128}", token):
+         raise SystemExit("Invalid local API bearer token")
+     events = Events(ROOT / "state" / "events.sqlite3", settings["event_limit"])
+-    radio = Companion(settings, events)
++    mentions = MentionReplies.from_file(ROOT / "state" / "mention-replies.json")
++    radio = Companion(settings, events, mentions)
+     runner = web.AppRunner(api(radio, token), access_log=None)
+     stop = asyncio.Event()
+     loop = asyncio.get_running_loop()
+@@ -368,9 +398,13 @@
+         await runner.setup()
+         await web.TCPSite(runner, "127.0.0.1", settings["api_port"]).start()
+         async with asyncio.TaskGroup() as group:
+-            task = group.create_task(radio.run(), name="radio")
++            tasks = [group.create_task(radio.run(), name="radio")]
++            if mentions is not None:
++                tasks.append(group.create_task(mentions.run(radio.reply_to_mention), name="mentions"))
++                LOG.info("Automatic mention replies enabled on slot %d", mentions.slot)
+             await stop.wait()
+-            task.cancel()
++            for task in tasks:
++                task.cancel()
+     finally:
+         await runner.cleanup()
+         events.db.close()
