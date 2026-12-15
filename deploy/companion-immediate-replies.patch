@@ -1,0 +1,45 @@
+--- companion_service.py
++++ companion_service.py
+@@ -200,33 +200,33 @@
+
+         while True:
+             try:
+-                await self.call(method, recipient, text, transmit=True, check=check)
++                await self.call(
++                    method, recipient, text, transmit=True, check=check, rate_limited=False,
++                )
+                 if direct:
+                     LOG.info("Accepted automatic DM echo")
+                 else:
+                     LOG.info("Accepted automatic mention reply on slot %d", recipient)
+                 return
+-            except web.HTTPTooManyRequests:
+-                await asyncio.sleep(max(0.1, self.next_tx - time.monotonic()))
+             except web.HTTPServiceUnavailable:
+                 await asyncio.sleep(2)
+             except (web.HTTPConflict, web.HTTPBadGateway) as exc:
+                 LOG.warning("Automatic reply failed for %s (HTTP %s)", method, exc.status)
+                 return
+
+-    async def call(self, method, *args, transmit=False, transform=payload, check=None):
++    async def call(
++        self, method, *args, transmit=False, transform=payload, check=None, rate_limited=True,
++    ):
+         async with self.lock:
+             radio = self.radio
+             if radio is None or not radio.connection_manager.is_connected:
+                 raise web.HTTPServiceUnavailable(text="USB Companion is disconnected")
+-            if transmit:
+-                now = time.monotonic()
+-                if now < self.next_tx:
+-                    raise web.HTTPTooManyRequests(text="RF command rate limit", headers={"Retry-After": "30"})
++            if transmit and rate_limited and time.monotonic() < self.next_tx:
++                raise web.HTTPTooManyRequests(text="RF command rate limit", headers={"Retry-After": "30"})
+             try:
+                 if check is not None and not await check(radio):
+                     raise web.HTTPConflict(text="Configured reply destination does not match the radio")
+-                if transmit:
++                if transmit and rate_limited:
+                     self.next_tx = time.monotonic() + MIN_TX_INTERVAL
+                 result = transform(await getattr(radio.commands, method)(*args))
+             except (OSError, RuntimeError, TimeoutError) as exc:

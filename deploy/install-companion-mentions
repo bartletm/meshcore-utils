@@ -20,14 +20,18 @@ cp "$companion/$program" "$scratch/$program"
 cp "$1" "$scratch/mention-replies.json"
 hook="$source_dir/deploy/companion-mentions.patch"
 direct_hook="$source_dir/deploy/companion-direct-echo.patch"
-if ! patch -d "$scratch" -p0 --batch --forward --reverse --dry-run < "$direct_hook" >/dev/null 2>&1; then
-    if patch -d "$scratch" -p0 --batch --forward --dry-run < "$hook" >/dev/null 2>&1; then
-        patch -d "$scratch" -p0 --batch --forward < "$hook"
-    elif ! patch -d "$scratch" -p0 --batch --forward --reverse --dry-run < "$hook" >/dev/null 2>&1; then
-        echo 'The installed companion service differs from the supported source.' >&2
-        exit 1
+immediate_hook="$source_dir/deploy/companion-immediate-replies.patch"
+if ! patch -d "$scratch" -p0 --batch --forward --reverse --dry-run < "$immediate_hook" >/dev/null 2>&1; then
+    if ! patch -d "$scratch" -p0 --batch --forward --reverse --dry-run < "$direct_hook" >/dev/null 2>&1; then
+        if patch -d "$scratch" -p0 --batch --forward --dry-run < "$hook" >/dev/null 2>&1; then
+            patch -d "$scratch" -p0 --batch --forward < "$hook"
+        elif ! patch -d "$scratch" -p0 --batch --forward --reverse --dry-run < "$hook" >/dev/null 2>&1; then
+            echo 'The installed companion service differs from the supported source.' >&2
+            exit 1
+        fi
+        patch -d "$scratch" -p0 --batch --forward < "$direct_hook"
     fi
-    patch -d "$scratch" -p0 --batch --forward < "$direct_hook"
+    patch -d "$scratch" -p0 --batch --forward < "$immediate_hook"
 fi
 PYTHONPATH="$source_dir" "$python" - "$scratch" <<'PY'
 import ast
