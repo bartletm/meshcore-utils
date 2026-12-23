@@ -69,7 +69,7 @@ def validate(item, profile=None):
     command, status = item["command"], item["status"]
     allowed = COMPANION_COMMANDS if profile == "usb-companion" else (*COMMANDS, "get pub.key")
     if profile == "repeater-a292187":
-        allowed = (*allowed, POSITION_COMMAND, LOG_ROTATION)
+        allowed = (*allowed, POSITION_COMMAND, LOG_ROTATION, "discovery")
     if command not in allowed or status not in STATUSES:
         raise ValueError("invalid command or status")
     started, collected = timestamp(item["started_at"]), timestamp(item["collected_at"])
@@ -121,7 +121,7 @@ def accept(dsn, collector, token, records):
     return ids
 
 
-def work(dsn, collector, token, repeater_position=False):
+def work(dsn, collector, token, repeater_position=False, discovery=False):
     with connect(dsn) as db:
         identity = authenticate(db, collector, token, locked=True)
         db.execute("""UPDATE mesh.collector SET last_contact=clock_timestamp(),
@@ -136,6 +136,13 @@ def work(dsn, collector, token, repeater_position=False):
                ORDER BY created_at LIMIT 1""",
             (collector, POSITION_COMMAND, repeater_position),
         ).fetchone()
+        if discovery and not job:
+            from .discovery import grant
+            from datetime import timedelta
+            request = grant(db, collector, identity["device_id"])
+            if request:
+                job = {"command": "discovery", "request": request, "id": request["id"],
+                       "expires_at": timestamp(request["issued"]) + timedelta(seconds=20)}
     if job:
         job = {**job, "id": str(job["id"]), "expires_at": job["expires_at"].isoformat()}
     validated = intervals(identity["settings"])

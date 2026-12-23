@@ -5,7 +5,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 SOURCE = {"type": "postgres", "uid": "mesh-telemetry-postgres"}
+REPEATER_QUERY = (
+    "SELECT name AS __text,device_id AS __value FROM mesh.radio_dashboard "
+    "WHERE role='repeater' ORDER BY name"
+)
 DEVICE = "device_id=${repeater:sqlstring}"
+OBS_DEVICE = "device_id IN (${repeater:sqlstring})"
+OBS_DEVICES = f"(SELECT DISTINCT device_id FROM mesh.radio_dashboard WHERE role='repeater' AND {OBS_DEVICE})"
 FILTER = f"{DEVICE} AND $__timeFilter(event_time)"
 START, END = "to_timestamp(${__from}/1000.0)", "to_timestamp(${__to}/1000.0)"
 STEP = "greatest((${__interval_ms}/1000)::int,30)"
@@ -18,9 +24,11 @@ def target(query, format="time_series", ref="A"):
             "rawQuery": True, "rawSql": query}
 
 
-def query_var(name, title, query, default=None):
+def query_var(name, title, query, default=None, include_all=False):
     model = {"name": name, "label": title, "type": "query", "datasource": SOURCE,
              "query": query, "definition": query, "refresh": 1, "sort": 1, "options": []}
+    if include_all:
+        model.update(multi=True, includeAll=True)
     if default:
         model["current"] = {"text": default[0], "value": default[1]}
     return model
@@ -38,10 +46,14 @@ def text_var(name, title):
 
 
 class Dashboard:
-    def __init__(self, title, uid, variables):
+    def __init__(self, title, uid, variables, compare_repeaters=False):
         self.panels = []
         self.x = self.y = 0
         self.height = 0
+        annotation_device = OBS_DEVICE if compare_repeaters else DEVICE
+        annotation_text = ("device_id || ', ' || kind AS tags, device_id || ' · ' || "
+                           "coalesce(detail->>'notes',kind) AS text" if compare_repeaters else
+                           "kind AS tags, coalesce(detail->>'notes',kind) AS text")
         self.data = {
             "uid": uid, "title": title, "editable": True, "schemaVersion": 41, "version": 1,
             "timezone": "Europe/London", "refresh": "30s", "time": {"from": "now-24h", "to": "now"},
@@ -49,9 +61,9 @@ class Dashboard:
             "annotations": {"list": [{
                 "name": "Reboots and changes", "enable": True, "iconColor": "#E0B54B",
                 "datasource": SOURCE, "target": target(
-                    f"SELECT time, kind AS tags, coalesce(detail->>'notes',kind) AS text FROM mesh.event "
-                    f"WHERE {DEVICE} AND $__timeFilter(time) AND kind IN "
-                    "('device_reboot','antenna_change','mount_change','firmware_upgrade','device_clock_change') ORDER BY time",
+                    f"SELECT time, {annotation_text} FROM mesh.event "
+                    f"WHERE {annotation_device} AND $__timeFilter(time) AND kind IN "
+                    "('device_reboot','antenna_change','mount_change','radio_change','firmware_upgrade','device_clock_change') ORDER BY time",
                 ),
             }]},
         }
@@ -591,7 +603,174 @@ def placement():
     dashboard.save()
 
 
+def neighbours():
+    all_values = ("All", "$__all")
+    dashboard = Dashboard("MeshCore – Neighbour Observability", "meshcore-neighbours", [
+        query_var("repeater", "Receiver", REPEATER_QUERY, all_values, True),
+        query_var("peer", "Neighbour", """SELECT DISTINCT coalesce(name || ' · ', '') || prefix AS __text,
+            prefix AS __value FROM mesh.neighbor_identity ORDER BY 1""", all_values, True),
+        query_var("experiment", "Experiment", """SELECT 'Unassigned' AS __text,'none' AS __value UNION ALL
+            SELECT device_id || ' · ' || label || ' · ' || to_char(started_at,'DD Mon HH24:MI'),id::text
+            FROM mesh.placement ORDER BY 1""", all_values, True),
+        option_var("collection", "Observations", ["All", "Passive", "Active"]),
+    ], compare_repeaters=True)
+    mode = "${collection:sqlstring}"
+    peer = "prefix IN (${peer:sqlstring})"
+    experiments = "ARRAY[${experiment:sqlstring}]::text[]"
+    placed = f"coalesce(placement_id::text,'none')=ANY({experiments})"
+    period = f"time>={START} AND time<{END}"
+    history = f"""SELECT h.*,coalesce(n.name,h.prefix) || ' · ' || h.device_id AS series
+        FROM mesh.neighbor_history h JOIN mesh.neighbor_identity n USING(device_id,prefix)
+        WHERE {OBS_DEVICE} AND {peer} AND {placed} AND ({mode}='All' OR collection={mode})"""
+    heard = f"({history} AND {period}) h"
+    cycles = f"""(SELECT * FROM mesh.discovery_history WHERE ({OBS_DEVICE} OR device_id IS NULL) AND {placed}
+        AND {period} AND {mode}<>'Passive') d"""
+    attempts = f"""(SELECT * FROM mesh.neighbor_attempt WHERE {OBS_DEVICE} AND {placed}
+        AND {peer} AND {period} AND {mode}<>'Passive') a"""
+    summary = f"""(SELECT s.* FROM {OBS_DEVICES} r CROSS JOIN LATERAL
+        mesh.neighbor_summary(r.device_id,{START},{END},{mode},{experiments}) s WHERE s.{peer}
+        AND (s.receptions>0 OR s.eligible>0 OR EXISTS (
+            SELECT 1 FROM mesh.placement p WHERE p.device_id=s.device_id AND p.id::text=ANY({experiments})
+              AND p.started_at<{END} AND coalesce(p.ended_at,{END})>{START})
+            OR 'none'=ANY({experiments})) ) s"""
+    evidence = ("Active associates a hearing with a discovery window. Probable replies may include adverts. "
+                "Passive counts changes outside monitored windows. Stock CLI omits response tags and peer SNR. "
+                "Null confirmation means unavailable. A silent peer may be rate limited.")
+    dashboard.section("Summary")
+    dashboard.stat("Listed at range end", f"SELECT count(*) FILTER(WHERE visibility='listed') FROM {summary}",
+                   description="Fresh USB table membership at range end across selected receivers. Entries may be old.")
+    for hours in (1, 6, 24):
+        dashboard.stat(f"Heard · {hours}h", f"""SELECT count(DISTINCT prefix) FROM ({history}
+            AND time>={END}-interval '{hours} hours' AND time<{END}) heard""")
+    dashboard.stat("Confirmed two-way", f"SELECT sum(confirmed) FROM {summary}", description=evidence)
+    dashboard.stat("Probable replies", f"SELECT sum(probable) FROM {summary}", description=evidence)
+    for label, order in (("Strongest", "DESC"), ("Weakest", "ASC")):
+        dashboard.stat(label, f"""SELECT coalesce(name,prefix) || '  ' || latest_snr || ' dB' AS peer
+            FROM {summary} WHERE latest_snr IS NOT NULL ORDER BY latest_snr {order} LIMIT 1""",
+            description="Latest distinct hearing per neighbour in range.")
+    dashboard.stat("Since covered TX", f"""SELECT extract(epoch FROM {END}-max(requested_at))
+        FROM mesh.discovery_history WHERE eligible AND {OBS_DEVICE} AND {placed} AND time<{END}
+        AND {mode}<>'Passive'""", "s", "Successful cycle requires logged transmission and coverage.")
+    dashboard.stat("Requests issued", f"SELECT count(requested_at) FROM {cycles}", description="USB submissions, including uncertain TX.")
+    dashboard.stat("Skipped", f"SELECT count(*) FROM {cycles} WHERE outcome='skipped'")
+    dashboard.stat("Monitor now", """SELECT CASE WHEN NOT enabled THEN 'Disabled'
+        WHEN next_due<now()-interval '90 seconds' THEN 'Overdue'
+        WHEN last_grant>now()-interval '2 minutes' THEN 'Collecting'
+        WHEN last_success IS NULL OR last_success<last_grant OR EXISTS (
+            SELECT 1 FROM mesh.discovery_history WHERE time>last_success AND outcome='skipped')
+            THEN 'Check coverage'
+        ELSE interval_minutes || ' min' END AS schedule FROM mesh.discovery_health""")
+    for panel in dashboard.panels:
+        if panel["type"] == "stat":
+            panel.setdefault("fieldConfig", {"defaults": {}})["defaults"]["noValue"] = "Unavailable"
+            panel["options"]["reduceOptions"]["fields"] = "/.*/"
+            panel["options"]["textMode"] = "value"
+
+    dashboard.section("Neighbour inventory")
+    dashboard.panel("Heard and listed", "table", f"""SELECT coalesce(name,prefix) AS neighbour,prefix,
+        visibility,latest_snr AS "Latest dB",last_heard,extract(epoch FROM {END}-last_heard)::bigint AS "Age s",
+        device_id AS receiver,first_seen,median_snr,best_snr,worst_snr,receptions,confirmed,eligible,
+        confirmed_pct AS "Confirmed %",probable,probable_pct AS "Probable %",ambiguous
+        FROM {summary} ORDER BY last_heard DESC NULLS LAST""", width=24, height=8,
+        description="Lifetime first scan and range statistics. Visibility uses the latest scan within 150 seconds. "+evidence)
+    states = [("missing telemetry","dark-gray"),("no recent observation","light-blue"),
+              ("passive scan","blue"),("confirmed passive","purple"),("probable active","yellow"),
+              ("confirmed active","green"),("no observed response","orange"),("unknown","gray")]
+    choices = " ".join(f"WHEN '{label}' THEN {i}" for i,(label,_) in enumerate(states))
+    dashboard.panel("Visibility by neighbour", "state-timeline", f"""
+        SELECT v.time, coalesce(n.name,n.prefix) || ' · ' || v.device_id AS metric,
+               CASE v.state {choices} END AS value
+        FROM {OBS_DEVICES} r CROSS JOIN LATERAL mesh.neighbor_visibility(r.device_id,{START},{END},
+            greatest(300,ceil(extract(epoch FROM {END}-{START})/1000)::int),{mode}) v
+        JOIN mesh.neighbor_identity n ON n.device_id=v.device_id AND n.prefix=v.prefix
+        LEFT JOIN LATERAL (SELECT id FROM mesh.placement WHERE device_id=v.device_id AND started_at<=v.time
+            AND (ended_at IS NULL OR ended_at>v.time) ORDER BY started_at DESC LIMIT 1) p ON true
+        WHERE v.{peer} AND coalesce(p.id::text,'none')=ANY({experiments}) ORDER BY 1,2""",
+        width=24, height=10, description="Five-minute or wider bins. A scan establishes partial coverage. "
+        "No observed response applies only to covered probes. "+evidence,
+        options={"mergeValues":True,"showValue":"never","rowHeight":0.8,"legend":{"showLegend":True,"placement":"bottom"}})
+    dashboard.panels[-1]["fieldConfig"] = {"defaults":{"color":{"mode":"thresholds"},"mappings":[{
+        "type":"value","options":{str(i):{"text":label,"color":color,"index":i}
+                                 for i,(label,color) in enumerate(states)}}]}}
+    dashboard.section("Signal quality")
+    dashboard.panel("SNR per hearing", "timeseries", f"SELECT time,series AS metric,snr AS value FROM {heard} ORDER BY 1",
+                    unit="dB", scatter=True, description=evidence)
+    dashboard.panel("Rolling one-hour median SNR", "timeseries", f"""WITH samples AS ({history}
+        AND time>={START}-interval '1 hour' AND time<{END})
+        SELECT h.time,h.series AS metric,(SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY s.snr)
+        FROM samples s WHERE s.device_id=h.device_id AND s.prefix=h.prefix
+          AND s.time BETWEEN h.time-interval '1 hour' AND h.time) AS value
+        FROM samples h WHERE h.time>={START} ORDER BY 1""", unit="dB", scatter=True)
+    dashboard.panel("SNR distribution by neighbour", "histogram",
+                    f"SELECT time,series AS metric,snr AS value FROM {heard} ORDER BY 1", unit="dB")
+    dashboard.panel("SNR and nearest preceding noise floor", "table", f"""
+        SELECT h.time,h.series,h.snr AS "SNR dB",noise.dbm AS "Noise dBm" FROM {heard}
+        LEFT JOIN LATERAL (SELECT (value->>'noise_floor')::float8 AS dbm FROM mesh.stat
+            WHERE device_id=h.device_id AND command='stats-radio' AND time BETWEEN h.time-interval '90 seconds'
+            AND h.time ORDER BY time DESC LIMIT 1) noise ON true ORDER BY h.time DESC LIMIT 1000""",
+        description="Noise sample within 90 seconds before estimated hearing, at most 1,000 recent rows.")
+    dashboard.panel("Control RX signal · unassigned", "timeseries", f"""
+        SELECT (p->>'event_time')::timestamptz AS time,device_id AS metric,(p->>'rssi')::float8 AS value
+        FROM {cycles} CROSS JOIN LATERAL jsonb_array_elements(packets) p WHERE p->>'direction'='RX'
+        AND p->>'length'='40' ORDER BY 1""", unit="dBm", scatter=True,
+        description="Response-shaped control RX on radio clock. The firmware log omits sender and request tag.")
+    dashboard.panel("Link measurements", "table", f"""SELECT time,series,snr AS "Inbound dB",
+        outbound_snr AS "Outbound dB",rssi AS "Peer RSSI dBm",latency_ms,origin FROM {heard}
+        ORDER BY time DESC LIMIT 500""", description="Stock table exposes inbound SNR only. Blank fields are unavailable.")
+    dashboard.section("Reliability")
+    dashboard.panel("Eligible probe yield by neighbour", "table", f"""
+        SELECT device_id,prefix,w.hours,count(*) AS attempts,count(*) FILTER(WHERE probable) AS probable,
+           round(100.0*count(*) FILTER(WHERE probable)/count(*),1) AS "Probable %",
+           CASE WHEN count(confirmed)=count(*) THEN
+             round(100.0*count(*) FILTER(WHERE confirmed)/count(*),1) END AS "Confirmed %"
+        FROM {attempts} CROSS JOIN (VALUES(1),(6),(24)) w(hours)
+        WHERE eligible AND time>={END}-w.hours*interval '1 hour' GROUP BY 1,2,3 ORDER BY 1,2,3""",
+        description="Trailing windows clipped to selected range. "+evidence)
+    dashboard.panel("Distinct probable responders per probe", "timeseries", f"""
+        SELECT time,device_id AS metric,count(DISTINCT prefix) FILTER(WHERE probable) AS value
+        FROM {attempts} WHERE eligible GROUP BY 1,2 ORDER BY 1""", scatter=True, description=evidence)
+    dashboard.panel("Longest gap between distinct hearings", "table",
+        f"SELECT device_id,name,prefix,longest_gap_seconds FROM {summary} ORDER BY longest_gap_seconds DESC NULLS LAST",
+        description="Estimated table updates. Gaps include possible collection outages.")
+    dashboard.panel("Discovery TX overhead per hour", "timeseries", f"""SELECT date_trunc('hour',time) AS time,
+        device_id AS metric,sum(request_ms) AS value FROM {cycles} WHERE tx_observed GROUP BY 1,2 ORDER BY 1""",
+        unit="ms", description="Estimated LoRa airtime of logged local requests only.", scatter=True)
+    dashboard.panel("Discovery log and collection coverage", "table", f"""SELECT time,device_id,outcome,reason,
+        tx_observed,eligible,scans,max_gap_seconds,log_covered,tx_seconds AS "TX s · hour upper estimate",
+        duty_pct,noise_dbm,experiment,id FROM {cycles} ORDER BY time DESC LIMIT 500""", width=24,
+        description="Latest 500 cycles. CLI acknowledgement alone cannot establish a transmission.")
+    dashboard.section("Experiment comparison")
+    dashboard.panel("Receiver and placement", "table", f"""
+        WITH observations AS (SELECT device_id,placement_id,experiment,antenna,series,prefix,count(*) AS hearings,
+             percentile_cont(0.5) WITHIN GROUP(ORDER BY snr) AS median_snr,min(snr) AS worst,max(snr) AS best
+             FROM {heard} GROUP BY 1,2,3,4,5,6),
+        probes AS (SELECT device_id,placement_id,experiment,prefix,count(*) AS eligible,
+             count(*) FILTER(WHERE probable) AS probable FROM {attempts} WHERE eligible GROUP BY 1,2,3,4)
+        SELECT coalesce(o.device_id,p.device_id) AS receiver,coalesce(o.experiment,p.experiment,'Unassigned') AS experiment,
+            coalesce(o.prefix,p.prefix) AS prefix,o.antenna,o.hearings,o.median_snr,o.worst,o.best,p.eligible,p.probable,
+            round(100.0*p.probable/nullif(p.eligible,0),1) AS "Probable %"
+        FROM observations o FULL JOIN probes p ON o.device_id=p.device_id AND o.prefix=p.prefix
+          AND coalesce(o.placement_id::text,'none')=coalesce(p.placement_id::text,'none') ORDER BY 1,2,3""",
+        width=24,description="Record each trial as a placement. Signal statistics use distinct hearings. "+evidence)
+    dashboard.panel("Packet rates excluding discovery shapes", "table", f"""
+        SELECT p.device_id,p.label,p.antenna,p.started_at,p.ends_at,p.availability_pct,
+            round((p.rx_covered-x.rx)*3600.0/nullif(p.valid_seconds,0),2) AS "RX / covered h",
+            round((p.tx_covered-x.tx)*3600.0/nullif(p.valid_seconds,0),2) AS "TX / covered h",
+            x.rx AS "Excluded RX",x.tx AS "Excluded TX"
+        FROM mesh.placement_metrics p CROSS JOIN LATERAL (
+            SELECT count(*) FILTER(WHERE direction='RX') AS rx,count(*) FILTER(WHERE direction='TX') AS tx
+            FROM mesh.discovery_packet d WHERE d.device_id=p.device_id AND d.event_time>=p.started_at
+              AND d.event_time<p.ends_at AND EXISTS (SELECT 1 FROM mesh.log_snapshot s WHERE s.device_id=p.device_id
+                  AND d.event_time>=s.covered_from AND d.event_time<s.time AND s.time<d.event_time+interval '3 hours')
+        ) x WHERE p.{OBS_DEVICE} AND p.started_at<{END} AND p.ends_at>{START} AND p.id::text=ANY({experiments})
+        ORDER BY p.started_at DESC""", width=24,
+        description="Whole sessions intersecting the range. Excludes all 12/40 byte direct control candidates, "
+                    "including other nodes’ discovery traffic. General packet counters include all traffic.")
+    dashboard.save()
+
+
 if __name__ == "__main__":
+    neighbours()
     observability()
     placement()
     consumer()

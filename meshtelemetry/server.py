@@ -52,6 +52,9 @@ def clean(dsn, policy):
 
 
 def processor(dsn, stop, policy):
+    from .discovery import expire_unclaimed
+
+    next_expiry = 0.0
     next_cleanup = 0.0
     backoff = 1
     while not stop.is_set():
@@ -59,6 +62,10 @@ def processor(dsn, stop, policy):
             with connect(dsn) as db:
                 while not stop.is_set():
                     processed = process_next(db)
+                    if time.monotonic() >= next_expiry:
+                        with db.transaction():
+                            expire_unclaimed(db)
+                        next_expiry = time.monotonic() + 15
                     if time.monotonic() >= next_cleanup:
                         clean(dsn, policy)
                         next_cleanup = time.monotonic() + 1800
@@ -120,7 +127,8 @@ class Handler(BaseHTTPRequestHandler):
             return 200, {"database": "ready"}
         if self.command == "GET" and self.path == "/v1/work":
             return 200, work(dsn, *self.auth(),
-                             repeater_position=self.headers.get("X-Mesh-Repeater-Position") == "1")
+                             repeater_position=self.headers.get("X-Mesh-Repeater-Position") == "1",
+                             discovery=self.headers.get("X-Mesh-Discovery") == "1")
         if self.path == "/v1/repeater-settings" or self.path.startswith("/v1/repeater-settings/"):
             token = self.server.repeater_control_token
             if not token or not hmac.compare_digest(

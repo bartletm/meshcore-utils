@@ -31,7 +31,7 @@ if [ "$#" -eq 1 ]; then
     test ! -e "$state/spool.sqlite3"
 fi
 install -d -m 0700 "$program/meshtelemetry" "$config" "$state" "$units"
-for module in __init__ protocol serialio edge probe repeater_settings; do
+for module in __init__ firmware protocol serialio edge discovery_edge probe repeater_settings; do
     install -m 0600 "$source_dir/meshtelemetry/$module.py" "$program/meshtelemetry/"
 done
 install -m 0600 "$source_dir/deploy/$new_unit" "$units/"

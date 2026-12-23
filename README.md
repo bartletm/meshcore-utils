@@ -49,13 +49,15 @@ Collector requests use `X-Mesh-Collector` and `Authorization: Bearer …`. A bat
 | `stats-radio` | 30 seconds | Noise floor, most recent firmware-reported RSSI and SNR, cumulative RX and TX airtime, and windowed airtime from counter deltas. |
 | `stats-packets` | 30 seconds | Total and flood/direct RX and TX counters, RX errors, and valid counter deltas. Resets and plausible wraps are tracked. |
 | `log` | 60 seconds | Complete repeater log snapshots, per-record RTC timestamp, RX/TX/TX failure, type, route, packet and payload lengths. RSSI, SNR, score, and one-byte source and destination hash prefixes are captured when present. |
-| `neighbors` | 5 minutes | Current table observations, eight-hex-digit prefixes, relative age, estimated last heard time, current and best SNR, and first/last observed history. Operators can attach a verified label with evidence. |
+| `neighbors` | 60 seconds | Current table observations, eight-hex-digit prefixes, relative age, estimated last heard time, current and best SNR, and first/last observed history. Operators can attach a verified label with evidence. |
 | `clock` | 5 minutes | Repeater UTC clock and estimated offset versus collection time. The firmware reply has one-minute resolution. |
 | Inventory | 1 hour | Firmware, board, node name, public key, radio preset, TX power, local and flood advertisement intervals, and duty cycle from the CLI. |
 | Pi health | 30 seconds | CPU use, temperature and memory where available, filesystem use, serial state, capture outcomes, queue size/age/drops, last successful upload/log, and upload failures. |
 | USB Companion | Inventory every 30 seconds, contacts every 5 minutes, event polling about every 2 seconds under normal conditions | Connection state, firmware, identity and radio settings, infrastructure contacts, last RX and TX request times, buffer overruns, and signed advertisement receptions with path and RF metadata when present. |
 
 The central service retains raw command responses, including failed captures, and derives packet occurrences, hourly rollups, coverage, counter events, neighbour history, and placement metrics. It reconciles complete snapshots in log order so repeated identical entries can count as separate occurrences. A missing EOF, parse failure, clock regression, or discontinuity can leave a coverage gap.
+
+Packet entries dated more than 30 days before the collector captured their log are skipped and counted in a `packet_log_old_entries_ignored` event. The rest of the dump is processed normally. An affected interval shows a coverage gap.
 
 ### Reading the evidence
 
@@ -152,10 +154,14 @@ GRANT SELECT ON
     mesh.external_observation, mesh.infrastructure_registry, mesh.integration_dashboard,
     mesh.inventory, mesh.local_reception_dashboard, mesh.log_snapshot, mesh.map_registration,
     mesh.neighbor_current, mesh.neighbor_observation, mesh.neighbor_scan,
+    mesh.neighbor_identity, mesh.neighbor_scans, mesh.neighbor_history, mesh.neighbor_attempt,
+    mesh.discovery_history, mesh.discovery_health, mesh.discovery_packet,
     mesh.packet, mesh.packet_hourly, mesh.placement, mesh.placement_metrics,
     mesh.processing_health, mesh.radio_dashboard, mesh.stat, mesh.stat_delta, mesh.status
 TO mesh_grafana;
 GRANT EXECUTE ON FUNCTION
+    mesh.neighbor_summary(text, timestamptz, timestamptz, text, text[]),
+    mesh.neighbor_visibility(text, timestamptz, timestamptz, integer, text),
     mesh.airtime(text, timestamptz, timestamptz, integer),
     mesh.traffic(text, timestamptz, timestamptz, integer),
     mesh.retransmissions(text, timestamptz, timestamptz)
@@ -251,6 +257,16 @@ journalctl --user -u mesh-telemetry-edge-user.service -n 30 --no-pager
 
 For an existing system collector, run `deploy/install-edge-user --migrate-system` as the future serial owner. It expects the old service to be active and the destination spool to be absent. It copies the old configuration, token, CA and SQLite queue with restricted permissions and switches service ownership. For a fresh system unit instead, create the `mesh-collector` account with serial access, then use `sudo deploy/install-edge /private/collector.json /private/collector.token /private/ca.pem` with the template's system paths. The system unit supplies the token through systemd credentials.
 
+For interchangeable radios on a user-service collector, register each repeater independently and prepare a configuration for each with its own collector ID, exact `/dev/serial/by-id/` path, token file and SQLite spool. Run `systemctl --user edit mesh-telemetry-edge-user.service` and supply a drop-in with the two configurations:
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/bin/python3 -B -m meshtelemetry.edge --config %h/.config/mesh-telemetry/edge/first.json --config %h/.config/mesh-telemetry/edge/second.json
+```
+
+Restart the user service after saving the drop-in. It selects a connected radio and switches collectors when the other radio replaces it. If both radios are connected, it retains the current selection, or selects the first attached radio in configuration order at startup. Each repeater retains its own telemetry history and pending spool. A connected radio can also be selected at boot.
+
 ### 5. Provision Grafana and notification routing
 
 In Grafana **org 1**, create an organisation Admin service-account token for provisioning and save its value to `$mesh_cfg/grafana.token` with mode `0600`. Supply a DB DSN for the reader role in `grafana-database`, with explicit `host`, `port`, `dbname`, `user`, `password` and the correct `sslmode`. Grafana must be able to reach the DB and validate its certificate if verification is enabled. For a custom PostgreSQL CA, configure Grafana's trust or the datasource TLS fields. [Grafana service accounts](https://grafana.com/docs/grafana/latest/administration/service-accounts/) · [PostgreSQL TLS options](https://grafana.com/docs/grafana/latest/datasources/postgres/configure/)
@@ -263,9 +279,30 @@ In Grafana **org 1**, create an organisation Admin service-account token for pro
   --postgres-version 1700
 ```
 
-Set `--postgres-version` to your server's major version in Grafana form, for example `1600` for PostgreSQL 16. The script creates or updates the source UID `mesh-telemetry-postgres`, checks its health, and publishes three dashboards and 17 alert rules in the **MeshCore** folder. It replaces the definitions with the checked-in versions. For manual provisioning, create the same datasource UID and import the [dashboards](grafana/dashboards). Create the folder with UID `meshcore` and place the [alert file](grafana/meshcore-alerts.json) in Grafana's alerting provisioning directory. The optional `--bootstrap-credentials` mode reads a private file with `username:` and `password:` lines and creates a 30-day Admin provisioning token when the target token file is absent.
+Set `--postgres-version` to your server's major version in Grafana form, for example `1600` for PostgreSQL 16. The script creates or updates the source UID `mesh-telemetry-postgres`, checks its health, and publishes four dashboards and 17 alert rules in the **MeshCore** folder. It replaces the definitions with the checked-in versions. For manual provisioning, create the same datasource UID and import the [dashboards](grafana/dashboards). Create the folder with UID `meshcore` and place the [alert file](grafana/meshcore-alerts.json) in Grafana's alerting provisioning directory. The optional `--bootstrap-credentials` mode reads a private file with `username:` and `password:` lines and creates a 30-day Admin provisioning token when the target token file is absent.
 
 Rules cover collector and radio freshness, USB, battery, reboots, error flags, queues, RX errors, airtime, packet logs, clock skew, central processing, and external publication. Set a Grafana contact point and verify the notification policy routes MeshCore alerts to it. Test the contact point as part of commissioning. Grafana keeps evaluating the provisioned rules independently of the provisioning token. [Configure Grafana notifications](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/)
+
+### Optional private MeshCore MCP service
+
+The read-only MCP service uses the same PostgreSQL reader as Grafana. It exposes repeater status, reception summaries and comparisons, Grafana annotations, neighbour observations and placement history. Its original-resolution tools page individual log packets, statistics polls, neighbour table scans (including empty scans) and log-coverage snapshots. The time-series tool aligns noise, log activity, error/packet counter rates, uptime and airtime in configurable buckets of at least 30 seconds. Bucket estimates prorate counter deltas across overlapping polling intervals. Use the original observations for precise timing analysis.
+
+The repeater CLI log records routing mode and optional one-byte source/destination hashes. These bytes are ambiguous and do not identify an individual RF transmitter. The separate companion receiver records verified infrastructure advertisements with full packet hashes, origin public keys and relay paths. The MCP service identifies the capturing receiver explicitly. Historical inventory shows observed values and changes, with experiment annotations supplying manually recorded settings such as RX boost.
+
+A local history exporter refreshes a private, atomic SQLite snapshot every five minutes using the collector database role in a read-only transaction. It selects only decoded, retained repeater inventory commands and infrastructure advertisement metadata, excluding raw payloads and coordinates. The MCP process opens the snapshot read-only and continues to use the PostgreSQL reader for ordinary telemetry. Inventory and advertisement history follow the source retention windows. Queries use UTC time ranges, return coverage when applicable and paginate large raw results using the returned start/end and next_cursor. The service listens on loopback for a private Secure MCP Tunnel.
+
+On the central server, save the Grafana base URL to `$mesh_cfg/mcp-grafana-url`, the private tunnel ID to `$mesh_cfg/mcp-tunnel-id` and its non-admin runtime key to `$mesh_cfg/mcp-tunnel.token`. Keep these files at mode 0600. Install the official OpenAI tunnel client separately, then run:
+
+```sh
+deploy/install-mcp-user /path/to/tunnel-client
+mcp_program="$HOME/.local/share/mesh-telemetry/mcp"
+"$mcp_program/.venv/bin/python" "$mcp_program/run-mcp-tunnel.py" configure
+systemctl --user enable --now mesh-telemetry-mcp-tunnel.service
+"$mcp_program/.venv/bin/python" "$mcp_program/run-mcp-tunnel.py" doctor
+curl --fail http://127.0.0.1:8778/readyz
+```
+
+The installer enables the MCP history refresh timer and populates the initial snapshot. The server listens at `http://127.0.0.1:8777/mcp` and the tunnel health endpoint uses port 8778. Refresh the ChatGPT connector tool list after a server upgrade. Add the running private tunnel as a custom MCP server in the associated ChatGPT workspace. See [Secure MCP Tunnels](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
 
 ### 6. Verify end to end
 
@@ -291,6 +328,7 @@ SELECT * FROM mesh.processing_health;
 | Dashboard | Use |
 | --- | --- |
 | **Network Observability** | Collector and repeater health, packet and airtime rates, packet explorer, signal, neighbours, device events, radio inventory, public visibility, and integration queues. |
+| **Neighbour Observability** | Direct neighbours, probe coverage, signal, timing-based response yield and experiment comparisons. |
 | **Coverage and Placement Analysis** | Compare test sessions against a baseline using observed uptime, coverage-normalised traffic, signal distributions, and sample sizes. |
 | **Consumer** | Daily text packet estimates, receiving activity, infrastructure contacts and relay hops from verified advertisements. Review the evidence limits before treating these as end-to-end counts. |
 
@@ -305,7 +343,7 @@ meshctl() (
     --config "$HOME/.config/mesh-telemetry/central.json" "$@"
 )
 meshctl --help
-meshctl configure collector-01 --log 60 --neighbors 300
+meshctl configure collector-01 --log 60 --neighbors 60
 meshctl diagnose collector-01 stats-core
 meshctl diagnostic-result JOB_UUID
 meshctl alert-config repeater-01 --battery-low-v 3.5 --tx-limit-pct 10 --log-warning-bytes 12288
@@ -316,6 +354,40 @@ meshctl label-neighbor repeater-01 AABBCCDD "Verified repeater name" \
 Replace `JOB_UUID` with the ID returned from `diagnose`. Diagnostic jobs expire after five minutes and are limited to the read-only polling commands. The CLI rate-limits submissions per collector. Use `log` for a fresh non-destructive dump. Runtime collection intervals are per collector, in seconds. If central is unavailable at startup, the Pi uses the config's `intervals` and defaults. A running Pi uses the latest overrides it has fetched.
 
 To rotate a collector token, create the replacement file privately, run `meshctl rotate-token collector-01 --token-file /private/new.token`, securely replace the matching file on the Pi, and restart its collector. Expect uploads to retry until both ends agree. The queue remains on disk.
+
+### Zero-hop neighbour monitoring
+
+The serial owner polls `neighbors` locally every 60 seconds, even with discovery disabled. A successful empty table has count zero. A failure has a null count and a status in `mesh.neighbor_scans`. The collector and its USB by-id path represent a physical receiver. Assign a distinct device and collector to each radio. The independently collected companion advertisements provide verified names when only one known key matches. Ambiguous prefixes remain unresolved.
+
+Apply migration 009 and the grants above before updating central, the edge service and MCP. Existing collector overrides take precedence over the one-minute default. Set each older override to 60 seconds. Enable packet logging and use exact USB paths. Discovery starts disabled. Use the installed admin shortcut above. Replace both collector IDs with the interchangeable radios on one serial owner.
+
+```sh
+meshctl discovery once --collectors collector-01 collector-02
+meshctl discovery status
+# After verifying the first cycle in the discovery log
+meshctl discovery enable
+meshctl discovery diagnostic --interval 10 --duration 120
+meshctl discovery diagnostic --interval 15
+meshctl discovery normal
+meshctl discovery disable
+```
+
+A manual request expires after 60 seconds. A grant expires after 20 seconds. Central reserves one slot across collectors in PostgreSQL before replying to the edge. A lost grant, failed command or reboot consumes the slot. A manual grant moves the next scheduled slot. Diagnostic duration is in minutes and defaults to two hours. Normal scheduling adds uniform jitter of up to two minutes to 30 minutes, plus the collector check-in delay. Expired diagnostics revert to normal. `disable` cancels pending scheduling. An already issued grant can still run.
+
+The central guard requires a continuous hour of same-epoch radio counters, intervals at most 90 seconds, fresh core and radio readings, a plausible boot time, and no counter discontinuity. The Pi checks live firmware, queue, airtime and duty limit before submitting a probe. It uses the full interval crossing the hour boundary plus two seconds of headroom for integer counters and the final USB read. The ceiling is the lower of 8% and the configured duty cycle. Expect skips after swaps and outages until coverage recovers.
+
+The supported Heltec V4.3 `v1.19.0-a292187` and SenseCAP Solar `dev-0e18fc8` builds use a single direct type 11 zero-path request. The 10-byte payload has control byte 0x80, repeater filter, random four-byte tag and zero since-time. Replies have 38 bytes comprising type, request SNR in quarter dB, echoed tag and full public key. Add two wire bytes in each direction. At 62.5 kHz, SF8, CR 4/8, explicit header, CRC and 32 preamble symbols, estimated airtime is 312.32 ms per request and 541.696 ms per response. The dispatcher debits TX airtime from its replenishing budget. Responders apply a shared four-request fixed window of 120 seconds before checking the filter, with randomized reply delay. A hidden node or a node with forwarding disabled may remain silent.
+
+The firmware accepts matching full-key responses for 60 seconds from command execution. Their receive SNR and local heard time enter the same 50-slot table used by zero-path repeater adverts. The USB reply stops adding rows once its length reaches 134 characters. The monitor scans before transmission, after about two seconds, then roughly every five seconds through the closing scan. Complete cycles require a unique prompt TX log, continuity, complete log coverage and scan gaps at most 12 seconds. Truncated tables and uncertain TX are excluded. The 60-second window begins at submission, so delayed TX reduces the useful listening period.
+
+`mesh.neighbor_history` estimates reception time from collector UTC minus integral age. It suppresses repeated estimates within three seconds and stale changes predating the previous scan. Rapid updates can merge. Clock steps, collisions and missing scans limit precision. Active means a probe-window association. A probable reply requires a table change in a covered window and a response-shaped control RX after TX. Passive identifies outside-window observations. Either can have unknown origin. Stock logs omit the tag and responder key, so per-peer RSSI, outbound SNR, exact latency and confirmed percentages remain null. The raw control log retains candidate RSSI and radio-clock times. A per-peer attempt requires an eligible cycle after the peer was first seen on that receiver. Missing telemetry, skipped requests and earlier history supply no denominator.
+
+Use placements and configuration events for receiver comparisons. The neighbour dashboard includes an alternative covered-hour calculation excluding direct 12/40-byte control shapes. This conservative filter can also exclude other nodes' discovery traffic. The original counters measure total activity.
+
+MCP exposes `get_neighbor_inventory`, `get_neighbor_receptions`, `get_discovery_cycles`, `get_discovery_responses`, `get_neighbor_reliability`, `get_neighbor_visibility`, `compare_neighbors` and `get_discovery_health`. Supply UTC ISO timestamps, a receiver ID and optional eight-digit prefix where applicable. Keep start and end fixed across pages and pass `next_offset` as `offset`. Raw `get_neighbor_scans` uses its existing cursor. The server remains read-only.
+
+For rollback, disable discovery, allow any issued window and pending uploads to finish, restore the previous edge files and restart the collector. Restore central and MCP files and restart those services. Remove the new dashboard if needed. Keep the additive schema and collected history. Earlier versions continue to use their original tables.
+
 
 ### Unattended packet-log rotation
 

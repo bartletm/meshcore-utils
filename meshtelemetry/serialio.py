@@ -80,6 +80,9 @@ class Repeater:
             raise ValueError("repeater settings command not supported")
         return self._exchange(command)
 
+    def discover(self):
+        return self._exchange("discover.neighbors")
+
     def erase_archived_log(self):
         """Erase through the local collector after durable snapshotting."""
         capture = self._exchange("log erase")

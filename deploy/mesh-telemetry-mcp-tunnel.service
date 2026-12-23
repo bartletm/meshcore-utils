@@ -1,0 +1,15 @@
+[Unit]
+Description=MeshCore private OpenAI MCP tunnel
+Requires=mesh-telemetry-mcp.service
+After=network-online.target mesh-telemetry-mcp.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/mesh-telemetry/mcp/.venv/bin/python %h/.local/share/mesh-telemetry/mcp/run-mcp-tunnel.py run
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

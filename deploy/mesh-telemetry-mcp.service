@@ -1,0 +1,15 @@
+[Unit]
+Description=MeshCore read-only telemetry MCP
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/mesh-telemetry/mcp
+ExecStart=%h/.local/share/mesh-telemetry/mcp/.venv/bin/python -m meshtelemetry.mcp_service --database-file %h/.config/mesh-telemetry/grafana-database --grafana-url-file %h/.config/mesh-telemetry/mcp-grafana-url --history-file %h/.local/share/mesh-telemetry/mcp/history.sqlite3
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

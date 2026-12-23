@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+program="$HOME/.local/share/mesh-telemetry/mcp"
+config="$HOME/.config/mesh-telemetry"
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+umask 077
+test -s "$config/grafana-database"
+test -s "$config/database"
+test -s "$config/mcp-grafana-url"
+install -d -m 0700 "$program" "$program/meshtelemetry" "$units"
+python3 -m venv "$program/.venv"
+"$program/.venv/bin/python" -m pip install --disable-pip-version-check -r "$source_dir/requirements-mcp.txt"
+for module in __init__ mcp_service mcp_history firmware; do
+    install -m 0600 "$source_dir/meshtelemetry/$module.py" "$program/meshtelemetry/"
+done
+install -m 0600 "$source_dir/deploy/run-mcp-tunnel.py" "$program/"
+for unit in mesh-telemetry-mcp.service mesh-telemetry-mcp-tunnel.service mesh-telemetry-mcp-history.service mesh-telemetry-mcp-history.timer; do
+    install -m 0600 "$source_dir/deploy/$unit" "$units/"
+done
+if [ "$#" -gt 0 ]; then
+    install -m 0700 "$1" "$program/tunnel-client"
+fi
+systemctl --user daemon-reload
+systemctl --user start mesh-telemetry-mcp-history.service
+systemctl --user enable --now mesh-telemetry-mcp-history.timer
+systemctl --user enable mesh-telemetry-mcp.service
+systemctl --user restart mesh-telemetry-mcp.service

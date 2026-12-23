@@ -1,0 +1,1390 @@
+{
+  "uid": "meshcore-neighbours",
+  "title": "MeshCore \u2013 Neighbour Observability",
+  "editable": true,
+  "schemaVersion": 41,
+  "version": 1,
+  "timezone": "Europe/London",
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "tags": [
+    "meshcore",
+    "radio"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "repeater",
+        "label": "Receiver",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "query": "SELECT name AS __text,device_id AS __value FROM mesh.radio_dashboard WHERE role='repeater' ORDER BY name",
+        "definition": "SELECT name AS __text,device_id AS __value FROM mesh.radio_dashboard WHERE role='repeater' ORDER BY name",
+        "refresh": 1,
+        "sort": 1,
+        "options": [],
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "peer",
+        "label": "Neighbour",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "query": "SELECT DISTINCT coalesce(name || ' \u00b7 ', '') || prefix AS __text,\n            prefix AS __value FROM mesh.neighbor_identity ORDER BY 1",
+        "definition": "SELECT DISTINCT coalesce(name || ' \u00b7 ', '') || prefix AS __text,\n            prefix AS __value FROM mesh.neighbor_identity ORDER BY 1",
+        "refresh": 1,
+        "sort": 1,
+        "options": [],
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "experiment",
+        "label": "Experiment",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "query": "SELECT 'Unassigned' AS __text,'none' AS __value UNION ALL\n            SELECT device_id || ' \u00b7 ' || label || ' \u00b7 ' || to_char(started_at,'DD Mon HH24:MI'),id::text\n            FROM mesh.placement ORDER BY 1",
+        "definition": "SELECT 'Unassigned' AS __text,'none' AS __value UNION ALL\n            SELECT device_id || ' \u00b7 ' || label || ' \u00b7 ' || to_char(started_at,'DD Mon HH24:MI'),id::text\n            FROM mesh.placement ORDER BY 1",
+        "refresh": 1,
+        "sort": 1,
+        "options": [],
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "collection",
+        "label": "Observations",
+        "type": "custom",
+        "options": [
+          {
+            "text": "All",
+            "value": "All",
+            "selected": true
+          },
+          {
+            "text": "Passive",
+            "value": "Passive",
+            "selected": false
+          },
+          {
+            "text": "Active",
+            "value": "Active",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All",
+          "value": "All",
+          "selected": true
+        },
+        "query": "All,Passive,Active"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Summary",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Listed at range end",
+      "description": "Fresh USB table membership at range end across selected receivers. Entries may be old.",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FILTER(WHERE visibility='listed') FROM (SELECT s.* FROM (SELECT DISTINCT device_id FROM mesh.radio_dashboard WHERE role='repeater' AND device_id IN (${repeater:sqlstring})) r CROSS JOIN LATERAL\n        mesh.neighbor_summary(r.device_id,to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),${collection:sqlstring},ARRAY[${experiment:sqlstring}]::text[]) s WHERE s.prefix IN (${peer:sqlstring})\n        AND (s.receptions>0 OR s.eligible>0 OR EXISTS (\n            SELECT 1 FROM mesh.placement p WHERE p.device_id=s.device_id AND p.id::text=ANY(ARRAY[${experiment:sqlstring}]::text[])\n              AND p.started_at<to_timestamp(${__to}/1000.0) AND coalesce(p.ended_at,to_timestamp(${__to}/1000.0))>to_timestamp(${__from}/1000.0))\n            OR 'none'=ANY(ARRAY[${experiment:sqlstring}]::text[])) ) s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Heard \u00b7 1h",
+      "description": "",
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(DISTINCT prefix) FROM (SELECT h.*,coalesce(n.name,h.prefix) || ' \u00b7 ' || h.device_id AS series\n        FROM mesh.neighbor_history h JOIN mesh.neighbor_identity n USING(device_id,prefix)\n        WHERE device_id IN (${repeater:sqlstring}) AND prefix IN (${peer:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) AND (${collection:sqlstring}='All' OR collection=${collection:sqlstring})\n            AND time>=to_timestamp(${__to}/1000.0)-interval '1 hours' AND time<to_timestamp(${__to}/1000.0)) heard"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Heard \u00b7 6h",
+      "description": "",
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(DISTINCT prefix) FROM (SELECT h.*,coalesce(n.name,h.prefix) || ' \u00b7 ' || h.device_id AS series\n        FROM mesh.neighbor_history h JOIN mesh.neighbor_identity n USING(device_id,prefix)\n        WHERE device_id IN (${repeater:sqlstring}) AND prefix IN (${peer:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) AND (${collection:sqlstring}='All' OR collection=${collection:sqlstring})\n            AND time>=to_timestamp(${__to}/1000.0)-interval '6 hours' AND time<to_timestamp(${__to}/1000.0)) heard"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Heard \u00b7 24h",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(DISTINCT prefix) FROM (SELECT h.*,coalesce(n.name,h.prefix) || ' \u00b7 ' || h.device_id AS series\n        FROM mesh.neighbor_history h JOIN mesh.neighbor_identity n USING(device_id,prefix)\n        WHERE device_id IN (${repeater:sqlstring}) AND prefix IN (${peer:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) AND (${collection:sqlstring}='All' OR collection=${collection:sqlstring})\n            AND time>=to_timestamp(${__to}/1000.0)-interval '24 hours' AND time<to_timestamp(${__to}/1000.0)) heard"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Confirmed two-way",
+      "description": "Active associates a hearing with a discovery window. Probable replies may include adverts. Passive counts changes outside monitored windows. Stock CLI omits response tags and peer SNR. Null confirmation means unavailable. A silent peer may be rate limited.",
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT sum(confirmed) FROM (SELECT s.* FROM (SELECT DISTINCT device_id FROM mesh.radio_dashboard WHERE role='repeater' AND device_id IN (${repeater:sqlstring})) r CROSS JOIN LATERAL\n        mesh.neighbor_summary(r.device_id,to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),${collection:sqlstring},ARRAY[${experiment:sqlstring}]::text[]) s WHERE s.prefix IN (${peer:sqlstring})\n        AND (s.receptions>0 OR s.eligible>0 OR EXISTS (\n            SELECT 1 FROM mesh.placement p WHERE p.device_id=s.device_id AND p.id::text=ANY(ARRAY[${experiment:sqlstring}]::text[])\n              AND p.started_at<to_timestamp(${__to}/1000.0) AND coalesce(p.ended_at,to_timestamp(${__to}/1000.0))>to_timestamp(${__from}/1000.0))\n            OR 'none'=ANY(ARRAY[${experiment:sqlstring}]::text[])) ) s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Probable replies",
+      "description": "Active associates a hearing with a discovery window. Probable replies may include adverts. Passive counts changes outside monitored windows. Stock CLI omits response tags and peer SNR. Null confirmation means unavailable. A silent peer may be rate limited.",
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT sum(probable) FROM (SELECT s.* FROM (SELECT DISTINCT device_id FROM mesh.radio_dashboard WHERE role='repeater' AND device_id IN (${repeater:sqlstring})) r CROSS JOIN LATERAL\n        mesh.neighbor_summary(r.device_id,to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),${collection:sqlstring},ARRAY[${experiment:sqlstring}]::text[]) s WHERE s.prefix IN (${peer:sqlstring})\n        AND (s.receptions>0 OR s.eligible>0 OR EXISTS (\n            SELECT 1 FROM mesh.placement p WHERE p.device_id=s.device_id AND p.id::text=ANY(ARRAY[${experiment:sqlstring}]::text[])\n              AND p.started_at<to_timestamp(${__to}/1000.0) AND coalesce(p.ended_at,to_timestamp(${__to}/1000.0))>to_timestamp(${__from}/1000.0))\n            OR 'none'=ANY(ARRAY[${experiment:sqlstring}]::text[])) ) s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Strongest",
+      "description": "Latest distinct hearing per neighbour in range.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(name,prefix) || '  ' || latest_snr || ' dB' AS peer\n            FROM (SELECT s.* FROM (SELECT DISTINCT device_id FROM mesh.radio_dashboard WHERE role='repeater' AND device_id IN (${repeater:sqlstring})) r CROSS JOIN LATERAL\n        mesh.neighbor_summary(r.device_id,to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),${collection:sqlstring},ARRAY[${experiment:sqlstring}]::text[]) s WHERE s.prefix IN (${peer:sqlstring})\n        AND (s.receptions>0 OR s.eligible>0 OR EXISTS (\n            SELECT 1 FROM mesh.placement p WHERE p.device_id=s.device_id AND p.id::text=ANY(ARRAY[${experiment:sqlstring}]::text[])\n              AND p.started_at<to_timestamp(${__to}/1000.0) AND coalesce(p.ended_at,to_timestamp(${__to}/1000.0))>to_timestamp(${__from}/1000.0))\n            OR 'none'=ANY(ARRAY[${experiment:sqlstring}]::text[])) ) s WHERE latest_snr IS NOT NULL ORDER BY latest_snr DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Weakest",
+      "description": "Latest distinct hearing per neighbour in range.",
+      "gridPos": {
+        "x": 4,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(name,prefix) || '  ' || latest_snr || ' dB' AS peer\n            FROM (SELECT s.* FROM (SELECT DISTINCT device_id FROM mesh.radio_dashboard WHERE role='repeater' AND device_id IN (${repeater:sqlstring})) r CROSS JOIN LATERAL\n        mesh.neighbor_summary(r.device_id,to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),${collection:sqlstring},ARRAY[${experiment:sqlstring}]::text[]) s WHERE s.prefix IN (${peer:sqlstring})\n        AND (s.receptions>0 OR s.eligible>0 OR EXISTS (\n            SELECT 1 FROM mesh.placement p WHERE p.device_id=s.device_id AND p.id::text=ANY(ARRAY[${experiment:sqlstring}]::text[])\n              AND p.started_at<to_timestamp(${__to}/1000.0) AND coalesce(p.ended_at,to_timestamp(${__to}/1000.0))>to_timestamp(${__from}/1000.0))\n            OR 'none'=ANY(ARRAY[${experiment:sqlstring}]::text[])) ) s WHERE latest_snr IS NOT NULL ORDER BY latest_snr ASC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Since covered TX",
+      "description": "Successful cycle requires logged transmission and coverage.",
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT extract(epoch FROM to_timestamp(${__to}/1000.0)-max(requested_at))\n        FROM mesh.discovery_history WHERE eligible AND device_id IN (${repeater:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) AND time<to_timestamp(${__to}/1000.0)\n        AND ${collection:sqlstring}<>'Passive'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Requests issued",
+      "description": "USB submissions, including uncertain TX.",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(requested_at) FROM (SELECT * FROM mesh.discovery_history WHERE (device_id IN (${repeater:sqlstring}) OR device_id IS NULL) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[])\n        AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0) AND ${collection:sqlstring}<>'Passive') d"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Skipped",
+      "description": "",
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FROM (SELECT * FROM mesh.discovery_history WHERE (device_id IN (${repeater:sqlstring}) OR device_id IS NULL) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[])\n        AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0) AND ${collection:sqlstring}<>'Passive') d WHERE outcome='skipped'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Monitor now",
+      "description": "",
+      "gridPos": {
+        "x": 20,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN NOT enabled THEN 'Disabled'\n        WHEN next_due<now()-interval '90 seconds' THEN 'Overdue'\n        WHEN last_grant>now()-interval '2 minutes' THEN 'Collecting'\n        WHEN last_success IS NULL OR last_success<last_grant OR EXISTS (\n            SELECT 1 FROM mesh.discovery_history WHERE time>last_success AND outcome='skipped')\n            THEN 'Check coverage'\n        ELSE interval_minutes || ' min' END AS schedule FROM mesh.discovery_health"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Neighbour inventory",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "Heard and listed",
+      "description": "Lifetime first scan and range statistics. Visibility uses the latest scan within 150 seconds. Active associates a hearing with a discovery window. Probable replies may include adverts. Passive counts changes outside monitored windows. Stock CLI omits response tags and peer SNR. Null confirmation means unavailable. A silent peer may be rate limited.",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(name,prefix) AS neighbour,prefix,\n        visibility,latest_snr AS \"Latest dB\",last_heard,extract(epoch FROM to_timestamp(${__to}/1000.0)-last_heard)::bigint AS \"Age s\",\n        device_id AS receiver,first_seen,median_snr,best_snr,worst_snr,receptions,confirmed,eligible,\n        confirmed_pct AS \"Confirmed %\",probable,probable_pct AS \"Probable %\",ambiguous\n        FROM (SELECT s.* FROM (SELECT DISTINCT device_id FROM mesh.radio_dashboard WHERE role='repeater' AND device_id IN (${repeater:sqlstring})) r CROSS JOIN LATERAL\n        mesh.neighbor_summary(r.device_id,to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),${collection:sqlstring},ARRAY[${experiment:sqlstring}]::text[]) s WHERE s.prefix IN (${peer:sqlstring})\n        AND (s.receptions>0 OR s.eligible>0 OR EXISTS (\n            SELECT 1 FROM mesh.placement p WHERE p.device_id=s.device_id AND p.id::text=ANY(ARRAY[${experiment:sqlstring}]::text[])\n              AND p.started_at<to_timestamp(${__to}/1000.0) AND coalesce(p.ended_at,to_timestamp(${__to}/1000.0))>to_timestamp(${__from}/1000.0))\n            OR 'none'=ANY(ARRAY[${experiment:sqlstring}]::text[])) ) s ORDER BY last_heard DESC NULLS LAST"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "state-timeline",
+      "title": "Visibility by neighbour",
+      "description": "Five-minute or wider bins. A scan establishes partial coverage. No observed response applies only to covered probes. Active associates a hearing with a discovery window. Probable replies may include adverts. Passive counts changes outside monitored windows. Stock CLI omits response tags and peer SNR. Null confirmation means unavailable. A silent peer may be rate limited.",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 10
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom"
+        }
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "\n        SELECT v.time, coalesce(n.name,n.prefix) || ' \u00b7 ' || v.device_id AS metric,\n               CASE v.state WHEN 'missing telemetry' THEN 0 WHEN 'no recent observation' THEN 1 WHEN 'passive scan' THEN 2 WHEN 'confirmed passive' THEN 3 WHEN 'probable active' THEN 4 WHEN 'confirmed active' THEN 5 WHEN 'no observed response' THEN 6 WHEN 'unknown' THEN 7 END AS value\n        FROM (SELECT DISTINCT device_id FROM mesh.radio_dashboard WHERE role='repeater' AND device_id IN (${repeater:sqlstring})) r CROSS JOIN LATERAL mesh.neighbor_visibility(r.device_id,to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),\n            greatest(300,ceil(extract(epoch FROM to_timestamp(${__to}/1000.0)-to_timestamp(${__from}/1000.0))/1000)::int),${collection:sqlstring}) v\n        JOIN mesh.neighbor_identity n ON n.device_id=v.device_id AND n.prefix=v.prefix\n        LEFT JOIN LATERAL (SELECT id FROM mesh.placement WHERE device_id=v.device_id AND started_at<=v.time\n            AND (ended_at IS NULL OR ended_at>v.time) ORDER BY started_at DESC LIMIT 1) p ON true\n        WHERE v.prefix IN (${peer:sqlstring}) AND coalesce(p.id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) ORDER BY 1,2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "missing telemetry",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "1": {
+                  "text": "no recent observation",
+                  "color": "light-blue",
+                  "index": 1
+                },
+                "2": {
+                  "text": "passive scan",
+                  "color": "blue",
+                  "index": 2
+                },
+                "3": {
+                  "text": "confirmed passive",
+                  "color": "purple",
+                  "index": 3
+                },
+                "4": {
+                  "text": "probable active",
+                  "color": "yellow",
+                  "index": 4
+                },
+                "5": {
+                  "text": "confirmed active",
+                  "color": "green",
+                  "index": 5
+                },
+                "6": {
+                  "text": "no observed response",
+                  "color": "orange",
+                  "index": 6
+                },
+                "7": {
+                  "text": "unknown",
+                  "color": "gray",
+                  "index": 7
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "row",
+      "title": "Signal quality",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "SNR per hearing",
+      "description": "Active associates a hearing with a discovery window. Probable replies may include adverts. Passive counts changes outside monitored windows. Stock CLI omits response tags and peer SNR. Null confirmation means unavailable. A silent peer may be rate limited.",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,series AS metric,snr AS value FROM (SELECT h.*,coalesce(n.name,h.prefix) || ' \u00b7 ' || h.device_id AS series\n        FROM mesh.neighbor_history h JOIN mesh.neighbor_identity n USING(device_id,prefix)\n        WHERE device_id IN (${repeater:sqlstring}) AND prefix IN (${peer:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) AND (${collection:sqlstring}='All' OR collection=${collection:sqlstring}) AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0)) h ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "dB"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Rolling one-hour median SNR",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH samples AS (SELECT h.*,coalesce(n.name,h.prefix) || ' \u00b7 ' || h.device_id AS series\n        FROM mesh.neighbor_history h JOIN mesh.neighbor_identity n USING(device_id,prefix)\n        WHERE device_id IN (${repeater:sqlstring}) AND prefix IN (${peer:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) AND (${collection:sqlstring}='All' OR collection=${collection:sqlstring})\n        AND time>=to_timestamp(${__from}/1000.0)-interval '1 hour' AND time<to_timestamp(${__to}/1000.0))\n        SELECT h.time,h.series AS metric,(SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY s.snr)\n        FROM samples s WHERE s.device_id=h.device_id AND s.prefix=h.prefix\n          AND s.time BETWEEN h.time-interval '1 hour' AND h.time) AS value\n        FROM samples h WHERE h.time>=to_timestamp(${__from}/1000.0) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "dB"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "histogram",
+      "title": "SNR distribution by neighbour",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time,series AS metric,snr AS value FROM (SELECT h.*,coalesce(n.name,h.prefix) || ' \u00b7 ' || h.device_id AS series\n        FROM mesh.neighbor_history h JOIN mesh.neighbor_identity n USING(device_id,prefix)\n        WHERE device_id IN (${repeater:sqlstring}) AND prefix IN (${peer:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) AND (${collection:sqlstring}='All' OR collection=${collection:sqlstring}) AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0)) h ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dB"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "table",
+      "title": "SNR and nearest preceding noise floor",
+      "description": "Noise sample within 90 seconds before estimated hearing, at most 1,000 recent rows.",
+      "gridPos": {
+        "x": 12,
+        "y": 35,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "\n        SELECT h.time,h.series,h.snr AS \"SNR dB\",noise.dbm AS \"Noise dBm\" FROM (SELECT h.*,coalesce(n.name,h.prefix) || ' \u00b7 ' || h.device_id AS series\n        FROM mesh.neighbor_history h JOIN mesh.neighbor_identity n USING(device_id,prefix)\n        WHERE device_id IN (${repeater:sqlstring}) AND prefix IN (${peer:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) AND (${collection:sqlstring}='All' OR collection=${collection:sqlstring}) AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0)) h\n        LEFT JOIN LATERAL (SELECT (value->>'noise_floor')::float8 AS dbm FROM mesh.stat\n            WHERE device_id=h.device_id AND command='stats-radio' AND time BETWEEN h.time-interval '90 seconds'\n            AND h.time ORDER BY time DESC LIMIT 1) noise ON true ORDER BY h.time DESC LIMIT 1000"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Control RX signal \u00b7 unassigned",
+      "description": "Response-shaped control RX on radio clock. The firmware log omits sender and request tag.",
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "\n        SELECT (p->>'event_time')::timestamptz AS time,device_id AS metric,(p->>'rssi')::float8 AS value\n        FROM (SELECT * FROM mesh.discovery_history WHERE (device_id IN (${repeater:sqlstring}) OR device_id IS NULL) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[])\n        AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0) AND ${collection:sqlstring}<>'Passive') d CROSS JOIN LATERAL jsonb_array_elements(packets) p WHERE p->>'direction'='RX'\n        AND p->>'length'='40' ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "dBm"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "table",
+      "title": "Link measurements",
+      "description": "Stock table exposes inbound SNR only. Blank fields are unavailable.",
+      "gridPos": {
+        "x": 12,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT time,series,snr AS \"Inbound dB\",\n        outbound_snr AS \"Outbound dB\",rssi AS \"Peer RSSI dBm\",latency_ms,origin FROM (SELECT h.*,coalesce(n.name,h.prefix) || ' \u00b7 ' || h.device_id AS series\n        FROM mesh.neighbor_history h JOIN mesh.neighbor_identity n USING(device_id,prefix)\n        WHERE device_id IN (${repeater:sqlstring}) AND prefix IN (${peer:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) AND (${collection:sqlstring}='All' OR collection=${collection:sqlstring}) AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0)) h\n        ORDER BY time DESC LIMIT 500"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "type": "row",
+      "title": "Reliability",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 25,
+      "type": "table",
+      "title": "Eligible probe yield by neighbour",
+      "description": "Trailing windows clipped to selected range. Active associates a hearing with a discovery window. Probable replies may include adverts. Passive counts changes outside monitored windows. Stock CLI omits response tags and peer SNR. Null confirmation means unavailable. A silent peer may be rate limited.",
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "\n        SELECT device_id,prefix,w.hours,count(*) AS attempts,count(*) FILTER(WHERE probable) AS probable,\n           round(100.0*count(*) FILTER(WHERE probable)/count(*),1) AS \"Probable %\",\n           CASE WHEN count(confirmed)=count(*) THEN\n             round(100.0*count(*) FILTER(WHERE confirmed)/count(*),1) END AS \"Confirmed %\"\n        FROM (SELECT * FROM mesh.neighbor_attempt WHERE device_id IN (${repeater:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[])\n        AND prefix IN (${peer:sqlstring}) AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0) AND ${collection:sqlstring}<>'Passive') a CROSS JOIN (VALUES(1),(6),(24)) w(hours)\n        WHERE eligible AND time>=to_timestamp(${__to}/1000.0)-w.hours*interval '1 hour' GROUP BY 1,2,3 ORDER BY 1,2,3"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Distinct probable responders per probe",
+      "description": "Active associates a hearing with a discovery window. Probable replies may include adverts. Passive counts changes outside monitored windows. Stock CLI omits response tags and peer SNR. Null confirmation means unavailable. A silent peer may be rate limited.",
+      "gridPos": {
+        "x": 12,
+        "y": 52,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "\n        SELECT time,device_id AS metric,count(DISTINCT prefix) FILTER(WHERE probable) AS value\n        FROM (SELECT * FROM mesh.neighbor_attempt WHERE device_id IN (${repeater:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[])\n        AND prefix IN (${peer:sqlstring}) AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0) AND ${collection:sqlstring}<>'Passive') a WHERE eligible GROUP BY 1,2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 27,
+      "type": "table",
+      "title": "Longest gap between distinct hearings",
+      "description": "Estimated table updates. Gaps include possible collection outages.",
+      "gridPos": {
+        "x": 0,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT device_id,name,prefix,longest_gap_seconds FROM (SELECT s.* FROM (SELECT DISTINCT device_id FROM mesh.radio_dashboard WHERE role='repeater' AND device_id IN (${repeater:sqlstring})) r CROSS JOIN LATERAL\n        mesh.neighbor_summary(r.device_id,to_timestamp(${__from}/1000.0),to_timestamp(${__to}/1000.0),${collection:sqlstring},ARRAY[${experiment:sqlstring}]::text[]) s WHERE s.prefix IN (${peer:sqlstring})\n        AND (s.receptions>0 OR s.eligible>0 OR EXISTS (\n            SELECT 1 FROM mesh.placement p WHERE p.device_id=s.device_id AND p.id::text=ANY(ARRAY[${experiment:sqlstring}]::text[])\n              AND p.started_at<to_timestamp(${__to}/1000.0) AND coalesce(p.ended_at,to_timestamp(${__to}/1000.0))>to_timestamp(${__from}/1000.0))\n            OR 'none'=ANY(ARRAY[${experiment:sqlstring}]::text[])) ) s ORDER BY longest_gap_seconds DESC NULLS LAST"
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Discovery TX overhead per hour",
+      "description": "Estimated LoRa airtime of logged local requests only.",
+      "gridPos": {
+        "x": 12,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      },
+      "options": {},
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('hour',time) AS time,\n        device_id AS metric,sum(request_ms) AS value FROM (SELECT * FROM mesh.discovery_history WHERE (device_id IN (${repeater:sqlstring}) OR device_id IS NULL) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[])\n        AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0) AND ${collection:sqlstring}<>'Passive') d WHERE tx_observed GROUP BY 1,2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "ms"
+        }
+      }
+    },
+    {
+      "id": 29,
+      "type": "table",
+      "title": "Discovery log and collection coverage",
+      "description": "Latest 500 cycles. CLI acknowledgement alone cannot establish a transmission.",
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT time,device_id,outcome,reason,\n        tx_observed,eligible,scans,max_gap_seconds,log_covered,tx_seconds AS \"TX s \u00b7 hour upper estimate\",\n        duty_pct,noise_dbm,experiment,id FROM (SELECT * FROM mesh.discovery_history WHERE (device_id IN (${repeater:sqlstring}) OR device_id IS NULL) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[])\n        AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0) AND ${collection:sqlstring}<>'Passive') d ORDER BY time DESC LIMIT 500"
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "type": "row",
+      "title": "Experiment comparison",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 76,
+        "w": 24,
+        "h": 1
+      },
+      "options": {}
+    },
+    {
+      "id": 31,
+      "type": "table",
+      "title": "Receiver and placement",
+      "description": "Record each trial as a placement. Signal statistics use distinct hearings. Active associates a hearing with a discovery window. Probable replies may include adverts. Passive counts changes outside monitored windows. Stock CLI omits response tags and peer SNR. Null confirmation means unavailable. A silent peer may be rate limited.",
+      "gridPos": {
+        "x": 0,
+        "y": 77,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "\n        WITH observations AS (SELECT device_id,placement_id,experiment,antenna,series,prefix,count(*) AS hearings,\n             percentile_cont(0.5) WITHIN GROUP(ORDER BY snr) AS median_snr,min(snr) AS worst,max(snr) AS best\n             FROM (SELECT h.*,coalesce(n.name,h.prefix) || ' \u00b7 ' || h.device_id AS series\n        FROM mesh.neighbor_history h JOIN mesh.neighbor_identity n USING(device_id,prefix)\n        WHERE device_id IN (${repeater:sqlstring}) AND prefix IN (${peer:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[]) AND (${collection:sqlstring}='All' OR collection=${collection:sqlstring}) AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0)) h GROUP BY 1,2,3,4,5,6),\n        probes AS (SELECT device_id,placement_id,experiment,prefix,count(*) AS eligible,\n             count(*) FILTER(WHERE probable) AS probable FROM (SELECT * FROM mesh.neighbor_attempt WHERE device_id IN (${repeater:sqlstring}) AND coalesce(placement_id::text,'none')=ANY(ARRAY[${experiment:sqlstring}]::text[])\n        AND prefix IN (${peer:sqlstring}) AND time>=to_timestamp(${__from}/1000.0) AND time<to_timestamp(${__to}/1000.0) AND ${collection:sqlstring}<>'Passive') a WHERE eligible GROUP BY 1,2,3,4)\n        SELECT coalesce(o.device_id,p.device_id) AS receiver,coalesce(o.experiment,p.experiment,'Unassigned') AS experiment,\n            coalesce(o.prefix,p.prefix) AS prefix,o.antenna,o.hearings,o.median_snr,o.worst,o.best,p.eligible,p.probable,\n            round(100.0*p.probable/nullif(p.eligible,0),1) AS \"Probable %\"\n        FROM observations o FULL JOIN probes p ON o.device_id=p.device_id AND o.prefix=p.prefix\n          AND coalesce(o.placement_id::text,'none')=coalesce(p.placement_id::text,'none') ORDER BY 1,2,3"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "type": "table",
+      "title": "Packet rates excluding discovery shapes",
+      "description": "Whole sessions intersecting the range. Excludes all 12/40 byte direct control candidates, including other nodes\u2019 discovery traffic. General packet counters include all traffic.",
+      "gridPos": {
+        "x": 0,
+        "y": 85,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "mesh-telemetry-postgres"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "\n        SELECT p.device_id,p.label,p.antenna,p.started_at,p.ends_at,p.availability_pct,\n            round((p.rx_covered-x.rx)*3600.0/nullif(p.valid_seconds,0),2) AS \"RX / covered h\",\n            round((p.tx_covered-x.tx)*3600.0/nullif(p.valid_seconds,0),2) AS \"TX / covered h\",\n            x.rx AS \"Excluded RX\",x.tx AS \"Excluded TX\"\n        FROM mesh.placement_metrics p CROSS JOIN LATERAL (\n            SELECT count(*) FILTER(WHERE direction='RX') AS rx,count(*) FILTER(WHERE direction='TX') AS tx\n            FROM mesh.discovery_packet d WHERE d.device_id=p.device_id AND d.event_time>=p.started_at\n              AND d.event_time<p.ends_at AND EXISTS (SELECT 1 FROM mesh.log_snapshot s WHERE s.device_id=p.device_id\n                  AND d.event_time>=s.covered_from AND d.event_time<s.time AND s.time<d.event_time+interval '3 hours')\n        ) x WHERE p.device_id IN (${repeater:sqlstring}) AND p.started_at<to_timestamp(${__to}/1000.0) AND p.ends_at>to_timestamp(${__from}/1000.0) AND p.id::text=ANY(ARRAY[${experiment:sqlstring}]::text[])\n        ORDER BY p.started_at DESC"
+        }
+      ]
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "name": "Reboots and changes",
+        "enable": true,
+        "iconColor": "#E0B54B",
+        "datasource": {
+          "type": "postgres",
+          "uid": "mesh-telemetry-postgres"
+        },
+        "target": {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "mesh-telemetry-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT time, device_id || ', ' || kind AS tags, device_id || ' \u00b7 ' || coalesce(detail->>'notes',kind) AS text FROM mesh.event WHERE device_id IN (${repeater:sqlstring}) AND $__timeFilter(time) AND kind IN ('device_reboot','antenna_change','mount_change','radio_change','firmware_upgrade','device_clock_change') ORDER BY time"
+        }
+      }
+    ]
+  }
+}

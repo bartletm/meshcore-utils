@@ -13,6 +13,8 @@ import shutil
 import signal
 import sqlite3
 import ssl
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -284,6 +286,17 @@ def log_body(item):
     return None
 
 
+def host_clock_synchronized():
+    try:
+        result = subprocess.run(
+            ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+            check=True, capture_output=True, text=True, timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.stdout.strip() == "yes"
+
+
 class PacketLogCollector:
     def __init__(self, spool, radio, capture, threshold):
         self.spool = spool
@@ -330,6 +343,7 @@ class PacketLogCollector:
 
 
 def run(config, token, stop):
+    from .discovery_edge import Discovery
     from .repeater_settings import POSITION_COMMAND, apply_position
 
     if not ID.fullmatch(config["collector_id"]):
@@ -344,6 +358,8 @@ def run(config, token, stop):
     spool = Spool(config["spool"], limit * 1024**2)
     client = Client(config["central_url"], config["collector_id"], token, config.get("ca_file"))
     client.headers["X-Mesh-Repeater-Position"] = "1"
+    if enable_log:
+        client.headers["X-Mesh-Discovery"] = "1"
     uploader = Uploader(client, spool, stop)
     uploader.start()
     radio = Repeater(config.get("serial", "auto"), config.get("baud", 115200), config.get("log_timeout", 60))
@@ -367,6 +383,10 @@ def run(config, token, stop):
             event("serial_command_failed", logging.WARNING, command=command, status=response.status)
         return record(command, response.raw, response.status, started, delivery)
 
+    def emit_discovery(data):
+        spool.put([(record("discovery", encode(data), "complete", mark()), None)])
+
+    discovery = Discovery(radio, capture, spool, emit_discovery, host_clock_synchronized, config["collector_id"])
     log_collector = PacketLogCollector(spool, radio, capture, rotate_bytes if enable_log else 0)
     try:
         while not stop.is_set():
@@ -387,13 +407,18 @@ def run(config, token, stop):
                 delivery = str(uuid.UUID(job["id"]))
                 command, expiry = job["command"], timestamp(job["expires_at"])
                 if now() < expiry and not spool.has_job(delivery):
-                    if command == POSITION_COMMAND:
+                    if command == "discovery" and enable_log and not discovery.active:
+                        spool.put(records)
+                        records.clear()
+                        discovery.start(job["request"])
+                    elif command == POSITION_COMMAND:
                         started = mark()
                         status, value = apply_position(radio, job["request"])
                         result = record(command, encode(value), status, started, delivery)
                         spool.put([(result, expiry.isoformat())])
                     elif command in READ_ONLY or (command == "log start" and enable_log):
                         records.append((capture(command, delivery), expiry.isoformat()))
+            discovery.poll()
             for group, group_commands in commands.items():
                 if due[group] > current:
                     continue
@@ -426,20 +451,61 @@ def run(config, token, stop):
         uploader.join(timeout=16)
 
 
+def choose_config(configs, current):
+    if current is not None and Path(configs[current]["serial"]).exists():
+        return current
+    for path, config in configs.items():
+        if Path(config["serial"]).exists():
+            return path
+    return current
+
+
+def supervise(config_paths, stop):
+    configs = {path: json.loads(Path(path).read_text()) for path in config_paths}
+    if len(configs) != len(config_paths) or "CREDENTIALS_DIRECTORY" in os.environ:
+        raise ValueError("multiple collectors require distinct configurations and token files")
+    for field in ("serial", "collector_id", "spool", "token_file"):
+        if len({config[field] for config in configs.values()}) != len(configs):
+            raise ValueError(f"collector configurations must have distinct {field} values")
+    if any(not config["serial"].startswith("/dev/serial/by-id/") for config in configs.values()):
+        raise ValueError("multiple collectors require explicit USB serial identities")
+
+    current, collector = None, None
+    try:
+        while not stop.is_set():
+            selected = choose_config(configs, current)
+            if selected != current or (selected is not None and collector.poll() is not None):
+                if collector is not None and collector.poll() is None:
+                    collector.terminate()
+                    collector.wait(timeout=80)
+                current = selected
+                if stop.is_set():
+                    break
+                event("collector_selected", collector=configs[current]["collector_id"])
+                collector = subprocess.Popen([sys.executable, "-B", "-m", "meshtelemetry.edge", "--config", current])
+            stop.wait(2)
+    finally:
+        if collector is not None and collector.poll() is None:
+            collector.terminate()
+            collector.wait(timeout=80)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", required=True)
+    parser.add_argument("--config", required=True, action="append")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     os.umask(0o077)
-    config = json.loads(Path(args.config).read_text())
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    if len(args.config) > 1:
+        return supervise(args.config, stop)
+    config = json.loads(Path(args.config[0]).read_text())
     token_file = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "token" if "CREDENTIALS_DIRECTORY" in os.environ else Path(config["token_file"])
     token = token_file.read_text().strip()
     if len(token) < 32:
         raise ValueError("collector token is too short")
-    stop = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    signal.signal(signal.SIGINT, lambda *_: stop.set())
     run(config, token, stop)
 
 

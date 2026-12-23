@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh selected MeshCore inventory and infrastructure history for read-only MCP
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/mesh-telemetry/mcp
+ExecStart=%h/.local/share/mesh-telemetry/mcp/.venv/bin/python -m meshtelemetry.mcp_history --database-file %h/.config/mesh-telemetry/database --destination %h/.local/share/mesh-telemetry/mcp/history.sqlite3
+UMask=0077
+NoNewPrivileges=true

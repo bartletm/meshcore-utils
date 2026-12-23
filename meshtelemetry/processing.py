@@ -16,6 +16,7 @@ from .protocol import INVENTORY, LOG_ROTATION, MAX_CAPTURE, STATS, event, interv
 from .repeater_settings import POSITION_COMMAND
 
 COVERAGE_TRANSITIONS = {"continuous", "initial", "rotation", "rotation_empty"}
+MAX_PACKET_LOG_AGE = timedelta(days=30)
 
 
 def report(db, row, kind, **detail):
@@ -51,7 +52,7 @@ def store_log(db, row, raw):
     if transition not in COVERAGE_TRANSITIONS:
         report(db, row, f"log_{transition}", previous_lines=len(previous) // 16,
                current_lines=len(lines), matched_lines=skip)
-    good, errors, clock_reported = [], 0, False
+    good, errors, ignored, clock_reported = [], 0, 0, False
     for offset, line in enumerate(lines[skip:], sequence):
         try:
             fields = fw.packet(line)
@@ -59,6 +60,9 @@ def store_log(db, row, raw):
             errors += 1
             continue
         event_time = fields[0]
+        if collected - event_time > MAX_PACKET_LOG_AGE:
+            ignored += 1
+            continue
         if highest and event_time < highest and not clock_reported:
             report(db, row, "packet_clock_regression", packet_time=event_time.isoformat())
             clock_reported = True
@@ -84,14 +88,17 @@ def store_log(db, row, raw):
                  count=mesh.packet_hourly.count+EXCLUDED.count,bytes=mesh.packet_hourly.bytes+EXCLUDED.bytes""",
             (device, row["ingest_id"], min(item[2] for item in good), max(item[2] for item in good)),
         )
+    if ignored:
+        report(db, row, "packet_log_old_entries_ignored", count=ignored)
+    usable = transition in COVERAGE_TRANSITIONS and not (errors or ignored)
     covered_from = None
-    if state and transition in COVERAGE_TRANSITIONS and state["prior_status"] in {"good", "rotation_empty"} and not errors:
+    if state and usable and state["prior_status"] in {"good", "rotation_empty"}:
         gap = collected - state["last_complete"]
         if timedelta(0) < gap <= timedelta(seconds=intervals(row["settings"])["log"] * 2.5):
             covered_from = state["last_complete"]
     prior_status = {"rotation_empty": "rotation_empty", "rotation_partial": "rotated"}.get(transition)
     if prior_status is None:
-        prior_status = "good" if not errors and transition in COVERAGE_TRANSITIONS else "gap"
+        prior_status = "good" if usable else "gap"
     db.execute(
         """INSERT INTO mesh.log_snapshot VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (row["ingest_id"], device, collected, covered_from, transition, len(lines), len(good), errors, row["raw_bytes"]),
@@ -200,6 +207,11 @@ def store_neighbors(db, row, raw):
     device, time, ingest = row["device_id"], row["collected_at"], row["ingest_id"]
     entries = fw.neighbors(raw, time)
     db.execute("INSERT INTO mesh.neighbor_scan VALUES (%s,%s,%s,%s)", (device, time, ingest, len(entries)))
+    # Associate scans as they arrive so a lost final marker leaves unknown
+    # window evidence instead of mislabelling the readings as passive.
+    cycle = db.execute("""SELECT id FROM mesh.discovery WHERE device_id=%s AND status='monitoring'
+                          AND requested_at BETWEEN %s-interval '75 seconds' AND %s
+                          ORDER BY requested_at DESC LIMIT 1""", (device, time, time)).fetchone()
     for prefix, age, heard, snr in entries:
         db.execute("INSERT INTO mesh.neighbor_observation VALUES (%s,%s,%s,%s,%s,%s,%s)",
                    (device, prefix, time, ingest, heard, age, snr))
@@ -214,6 +226,9 @@ def store_neighbors(db, row, raw):
                  best_snr=greatest(mesh.neighbor.best_snr,EXCLUDED.best_snr)""",
             (device, prefix, time, time, heard, snr, snr),
         )
+    if cycle:
+        db.execute("""UPDATE mesh.neighbor_reception SET discovery_id=%s WHERE device_id=%s
+                      AND observed_at=%s AND ingest_id=%s""", (cycle["id"], device, time, ingest))
 
 
 def store_clock(db, row, raw, running):
@@ -251,6 +266,9 @@ def derive(db, row, raw):
     elif command == POSITION_COMMAND:
         if running["profile"] != "repeater-a292187" or not isinstance(json.loads(raw), dict):
             raise ValueError("invalid repeater position result")
+    elif command == "discovery":
+        from .discovery import store
+        store(db, row, raw)
     elif command == "health":
         store_health(db, row, raw)
     elif command in INVENTORY:
@@ -268,7 +286,9 @@ def derive(db, row, raw):
     elif command != "log start":
         version = db.execute("SELECT value FROM mesh.inventory WHERE device_id=%s AND command='ver'",
                              (row["device_id"],)).fetchone()
-        if running["profile"] != "repeater-a292187" or (version and "a292187" not in version["value"]):
+        compatible = (not version or "a292187" in version["value"]
+                      or version["value"].split(" ", 1)[0] == "dev-0e18fc8")
+        if running["profile"] != "repeater-a292187" or not compatible:
             raise ValueError("no verified parser for this firmware")
         if command in STATS:
             store_stats(db, row, raw, running)

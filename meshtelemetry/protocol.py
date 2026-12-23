@@ -20,7 +20,7 @@ ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}\Z")
 INTERVALS = {
     "stats": (30, 10, 3600),
     "log": (60, 30, 3600),
-    "neighbors": (300, 60, 86400),
+    "neighbors": (60, 60, 86400),
     "clock": (300, 60, 86400),
     "inventory": (3600, 300, 86400),
     "health": (30, 15, 300),

@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh MeshCore MCP historical metadata
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=5min
+Unit=mesh-telemetry-mcp-history.service
+
+[Install]
+WantedBy=timers.target

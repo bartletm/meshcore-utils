@@ -10,7 +10,7 @@ if ! id mesh-collector >/dev/null 2>&1; then
     useradd --system --user-group --no-create-home --shell /usr/sbin/nologin mesh-collector
 fi
 install -d -m 0755 /opt/mesh-telemetry/edge/meshtelemetry /etc/mesh-telemetry
-for module in __init__ protocol serialio edge probe repeater_settings; do
+for module in __init__ firmware protocol serialio edge discovery_edge probe repeater_settings; do
     install -m 0644 "$source_dir/meshtelemetry/$module.py" /opt/mesh-telemetry/edge/meshtelemetry/
 done
 install -m 0644 "$1" /etc/mesh-telemetry/collector.json

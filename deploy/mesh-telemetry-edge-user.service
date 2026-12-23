@@ -9,6 +9,7 @@ WorkingDirectory=%h/.local/share/mesh-telemetry/edge
 ExecStart=/usr/bin/python3 -B -m meshtelemetry.edge --config %h/.config/mesh-telemetry/edge/collector.json
 Restart=always
 RestartSec=5
+KillMode=mixed
 TimeoutStopSec=85
 UMask=0077
 NoNewPrivileges=yes

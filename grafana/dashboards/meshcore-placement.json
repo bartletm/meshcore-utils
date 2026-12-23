@@ -288,7 +288,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT time, kind AS tags, coalesce(detail->>'notes',kind) AS text FROM mesh.event WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time) AND kind IN ('device_reboot','antenna_change','mount_change','firmware_upgrade','device_clock_change') ORDER BY time"
+          "rawSql": "SELECT time, kind AS tags, coalesce(detail->>'notes',kind) AS text FROM mesh.event WHERE device_id=${repeater:sqlstring} AND $__timeFilter(time) AND kind IN ('device_reboot','antenna_change','mount_change','radio_change','firmware_upgrade','device_clock_change') ORDER BY time"
         }
       }
     ]

@@ -6,16 +6,33 @@ import threading
 import unittest
 import urllib.error
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
-from meshtelemetry.edge import Client, Spool, mark, record
+from meshtelemetry.edge import Client, Spool, choose_config, mark, record
 from meshtelemetry.firmware import log_lines
-from meshtelemetry.protocol import LOG_ROTATION, encode, now
+from meshtelemetry.protocol import LOG_ROTATION, encode
 
 DSN = os.environ.get("MESH_TEST_DSN")
 FIXTURE = Path(__file__).parent / "fixtures" / "repeater-log.txt"
+FIXTURE_CAPTURE_TIME = datetime(2024, 12, 12, 13, 25, tzinfo=UTC)
+
+
+class CollectorSelectionTests(unittest.TestCase):
+    def test_switches_only_to_an_attached_radio(self):
+        with tempfile.TemporaryDirectory() as temp:
+            p1, heltec = Path(temp) / "p1", Path(temp) / "heltec"
+            configs = {"p1": {"serial": p1}, "heltec": {"serial": heltec}}
+            self.assertIsNone(choose_config(configs, None))
+            heltec.touch()
+            self.assertEqual(choose_config(configs, None), "heltec")
+            p1.touch()
+            self.assertEqual(choose_config(configs, "heltec"), "heltec")
+            heltec.unlink()
+            self.assertEqual(choose_config(configs, "heltec"), "p1")
+            p1.unlink()
+            self.assertEqual(choose_config(configs, "p1"), "p1")
 
 
 @unittest.skipUnless(DSN, "set MESH_TEST_DSN to a disposable PostgreSQL database")
@@ -33,7 +50,7 @@ class IngestionTests(unittest.TestCase):
             db.execute("INSERT INTO mesh.device(id,display_name) VALUES (%s,%s)", (collector, collector))
             db.execute("INSERT INTO mesh.collector(id,device_id,token_sha256) VALUES (%s,%s,%s)",
                        (collector, collector, digest_token(token)))
-        t = now() - timedelta(minutes=4)
+        t = FIXTURE_CAPTURE_TIME
 
         def capture(command, raw, offset, status="complete"):
             item = record(command, raw, status, mark())
@@ -128,7 +145,7 @@ class IngestionTests(unittest.TestCase):
             db.execute("INSERT INTO mesh.device(id,display_name) VALUES (%s,%s)", (device, device))
             db.execute("INSERT INTO mesh.collector(id,device_id,token_sha256) VALUES (%s,%s,%s)",
                        (device, device, digest_token(token)))
-        start = now() - timedelta(minutes=5)
+        start = FIXTURE_CAPTURE_TIME
 
         def capture(command, raw, offset):
             item = record(command, raw, "complete", mark())
@@ -153,3 +170,57 @@ class IngestionTests(unittest.TestCase):
             self.assertIsNone(rows[1]["covered_from"])
             events = db.execute("SELECT kind FROM mesh.event WHERE device_id=%s ORDER BY time", (device,)).fetchall()
             self.assertEqual([r["kind"] for r in events], ["packet_log_rotated"])
+
+    def test_packet_log_ignores_entries_older_than_thirty_days_at_capture(self):
+        from meshtelemetry.admin import migrate
+        from meshtelemetry.database import accept, connect, digest_token
+        from meshtelemetry.processing import process_one
+
+        device = "log-age-" + uuid.uuid4().hex[:12]
+        token = uuid.uuid4().hex + uuid.uuid4().hex
+        with connect(DSN) as db:
+            migrate(db, timescale=False)
+            db.execute("INSERT INTO mesh.device(id,display_name) VALUES (%s,%s)", (device, device))
+            db.execute("INSERT INTO mesh.collector(id,device_id,token_sha256) VALUES (%s,%s,%s)",
+                       (device, device, digest_token(token)))
+
+        captured = FIXTURE_CAPTURE_TIME
+        earliest = captured - timedelta(days=30)
+        baseline = earliest - timedelta(seconds=30)
+        recent = captured - timedelta(seconds=4)
+        latest = captured + timedelta(seconds=90)
+
+        def dump(when, packet_times):
+            lines = [stamp.strftime("%H:%M:%S - %d/%m/%Y U") +
+                     ": RX, len=50 (type=2, route=F, payload_len=20) SNR=2 RSSI=-112 score=965"
+                     for stamp in packet_times]
+            raw = "\n".join(("log", *lines, "  -> EOF", "")).encode()
+            item = record("log", raw, "complete", mark())
+            return {**item, "started_at": when.isoformat(), "collected_at": when.isoformat()}
+
+        mixed = [baseline, earliest - timedelta(seconds=1), earliest, recent]
+        items = [
+            dump(captured - timedelta(minutes=1), [baseline]),
+            dump(captured, mixed),
+            dump(captured + timedelta(minutes=1), mixed),
+            dump(captured + timedelta(minutes=2), [*mixed, latest]),
+        ]
+        accept(DSN, device, token, items)
+        while process_one(DSN):
+            pass
+
+        with connect(DSN) as db:
+            packets = db.execute("SELECT event_time FROM mesh.packet WHERE device_id=%s ORDER BY sequence",
+                                 (device,)).fetchall()
+            self.assertEqual([row["event_time"] for row in packets], [baseline, earliest, recent, latest])
+            self.assertEqual(db.execute("SELECT sum(count) AS total FROM mesh.packet_hourly WHERE device_id=%s",
+                                        (device,)).fetchone()["total"], 4)
+            snapshots = db.execute("SELECT new_count,covered_from,parse_errors FROM mesh.log_snapshot "
+                                   "WHERE device_id=%s ORDER BY time", (device,)).fetchall()
+            self.assertEqual([row["new_count"] for row in snapshots], [1, 2, 0, 1])
+            self.assertIsNone(snapshots[1]["covered_from"])
+            self.assertEqual(snapshots[1]["parse_errors"], 0)
+            self.assertIsNotNone(snapshots[-1]["covered_from"])
+            events = db.execute("SELECT kind, detail FROM mesh.event WHERE device_id=%s ORDER BY time",
+                                (device,)).fetchall()
+            self.assertEqual(events, [{"kind": "packet_log_old_entries_ignored", "detail": {"count": 1}}])

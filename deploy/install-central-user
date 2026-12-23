@@ -11,7 +11,7 @@ umask 077
 install -d -m 0700 "$program" "$program/meshtelemetry" "$program/sql" "$units"
 python3 -m venv "$program/.venv"
 "$program/.venv/bin/python" -m pip install --disable-pip-version-check -r "$source_dir/requirements-central.txt"
-for module in __init__ protocol database firmware processing server admin air companion_data integrations repeater_settings repeater_control; do
+for module in __init__ protocol database discovery firmware processing server admin air companion_data integrations repeater_settings repeater_control; do
     install -m 0600 "$source_dir/meshtelemetry/$module.py" "$program/meshtelemetry/"
 done
 install -m 0600 "$source_dir"/sql/*.sql "$program/sql/"

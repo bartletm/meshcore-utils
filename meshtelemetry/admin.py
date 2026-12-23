@@ -67,6 +67,9 @@ def run(db, args):
             select_row(db, "UPDATE mesh.collector SET token_sha256=%s WHERE id=%s RETURNING id",
                        (digest_token(token), args.collector))
         return None if args.token_file else token
+    elif action == "discovery":
+        from .discovery import configure
+        return configure(db, args)
     elif action == "configure":
         changes = dict(zip(INTERVALS, (getattr(args, key) for key in INTERVALS)))
         settings = {key: value for key, value in changes.items() if value is not None}
@@ -146,6 +149,11 @@ def main():
     rotate = actions.add_parser("rotate-token")
     rotate.add_argument("collector", type=collector_id)
     rotate.add_argument("--token-file", type=Path)
+    discovery = actions.add_parser("discovery")
+    discovery.add_argument("operation", choices=("status","enable","disable","normal","diagnostic","once"))
+    discovery.add_argument("--collectors", nargs="+", type=collector_id)
+    discovery.add_argument("--interval", type=int, choices=(10,15), default=15)
+    discovery.add_argument("--duration", type=int, default=120, help="diagnostic minutes")
     configure = actions.add_parser("configure")
     configure.add_argument("collector", type=collector_id)
     for key in INTERVALS:
@@ -176,7 +184,7 @@ def main():
             entry.add_argument("--height", type=float)
             entry.add_argument("--start", type=timestamp)
         if action == "annotate":
-            entry.add_argument("kind", choices=("antenna_change", "mount_change", "firmware_upgrade"))
+            entry.add_argument("kind", choices=("antenna_change", "mount_change", "radio_change", "firmware_upgrade"))
             entry.add_argument("--at", type=timestamp)
     args = parser.parse_args()
     config = read_config(args.config)
